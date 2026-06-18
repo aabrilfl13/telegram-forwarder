@@ -78,6 +78,7 @@ _messages = Table(
     Column("reply_to_text", Text),
     Column("has_media", Integer, nullable=False, server_default="0"),
     Column("media_type", String(32)),
+    Column("dest_telegram_id", BigInteger),
     Column("raw_json", Text),
     Column("created_at", Text, server_default=func.current_timestamp()),
     UniqueConstraint("chat_id", "telegram_id"),
@@ -155,6 +156,7 @@ async def _migrate(conn: AsyncConnection) -> None:
         ("messages", "reply_to_top_telegram_id", "INTEGER"),
         ("messages", "reply_to_user_id", "INTEGER"),
         ("messages", "reply_to_text", "TEXT"),
+        ("messages", "dest_telegram_id", "INTEGER"),
     ]
     for table, col, col_type in new_cols:
         try:
@@ -300,7 +302,21 @@ def _to_raw_json(source) -> str | None:
         return None
 
 
-async def save_message(engine: AsyncEngine, message) -> int:
+async def get_dest_telegram_id(engine: AsyncEngine, chat_id: int, telegram_id: int) -> int | None:
+    """Return the dest_telegram_id for a source message, or None if not found/set."""
+    async with engine.connect() as conn:
+        logger.debug(f"Looking up dest_telegram_id for chat {chat_id} telegram_id {telegram_id}")
+        result = await conn.execute(
+            select(_messages.c.dest_telegram_id)
+            .where(_messages.c.chat_id == chat_id)
+            .where(_messages.c.telegram_id == telegram_id)
+        )
+        row = result.fetchone()
+        logger.debug(f"Lookup result: {row[0] if row else None}")
+        return row[0] if row else None
+
+
+async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | None = None) -> int:
     """Persist a Telegram message and its media. Accepts a Pyrogram Message or a
     plain dict (e.g. deserialized from Redis). Returns the messages.id row id."""
     raw_json = _to_raw_json(message)
@@ -336,6 +352,7 @@ async def save_message(engine: AsyncEngine, message) -> int:
             reply_to_text=reply_to_text,
             has_media=int(media_obj is not None),
             media_type=media_type,
+            dest_telegram_id=dest_telegram_id,
             raw_json=raw_json,
         )
         result = await conn.execute(
@@ -348,6 +365,7 @@ async def save_message(engine: AsyncEngine, message) -> int:
                     "reply_to_text": func.coalesce(ins.excluded.reply_to_text, _messages.c.reply_to_text),
                     "has_media": ins.excluded.has_media,
                     "media_type": func.coalesce(ins.excluded.media_type, _messages.c.media_type),
+                    "dest_telegram_id": func.coalesce(ins.excluded.dest_telegram_id, _messages.c.dest_telegram_id),
                 },
             ).returning(_messages.c.id)
         )

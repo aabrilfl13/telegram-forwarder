@@ -10,7 +10,7 @@ from common import (
     get_mapping_entry,
     load_thread_mapping,
 )
-from db import init_db
+from db import get_dest_telegram_id, init_db
 from logger import setup_logging
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait, MessageIdInvalid
@@ -43,6 +43,48 @@ def _message_summary(message) -> str:
     return f"id={message.id} thread={message.message_thread_id} from={sender}{preview}"
 
 
+async def _do_forward(client, message, dest_thread_id: int) -> int | None:
+    """Forward a message and return the dest message ID, or None on failure."""
+    if DRY_RUN_FORWARD:
+        logger.info(
+            f"[DRY_RUN_FORWARD] Would forward message {message.id}: "
+            f"src thread {message.message_thread_id or 1} → dest thread {dest_thread_id}"
+        )
+
+    try:
+        result = await client.forward_messages(
+            chat_id=DEST_GROUP_ID,
+            from_chat_id=SOURCE_GROUP_ID,
+            message_ids=message.id,
+            message_thread_id=dest_thread_id,
+        )
+        new_msg = result[0] if isinstance(result, list) else result
+        logger.info(f"Forwarded message {message.id} → dest {new_msg.id}: dest thread {dest_thread_id}")
+        return new_msg.id if new_msg else None
+    except MessageIdInvalid:
+        logger.warning(f"Message {message.id} no longer exists — skipping")
+        return None
+    except FloodWait as e:
+        logger.warning(f"FloodWait {e.value}s for message {message.id} — waiting and retrying")
+        await asyncio.sleep(e.value)
+        try:
+            result = await client.forward_messages(
+                chat_id=DEST_GROUP_ID,
+                from_chat_id=SOURCE_GROUP_ID,
+                message_ids=message.id,
+                message_thread_id=dest_thread_id,
+            )
+            new_msg = result[0] if isinstance(result, list) else result
+            logger.info(f"Forwarded message {message.id} (after FloodWait) → dest {new_msg.id}")
+            return new_msg.id if new_msg else None
+        except Exception as retry_e:
+            logger.error(f"Failed to forward message {message.id} after FloodWait retry: {retry_e}", exc_info=True)
+            return None
+    except Exception as e:
+        logger.error(f"Failed to forward message {message.id}: {e}", exc_info=True)
+        return None
+
+
 async def resend(client, message):
     logger.debug(f"Received: {_message_summary(message)}")
     src_thread_id = message.message_thread_id or 1
@@ -52,52 +94,44 @@ async def resend(client, message):
         logger.warning(f"No mapping for source thread {src_thread_id} (message {message.id}) — skipping")
         return
 
+    dest_thread_id = entry["dest"]
+    dest_msg_id = None
+
+    if not entry.get("enabled", False):
+        logger.info(f"Thread {src_thread_id} disabled — skipping forward of message {message.id}")
+    else:
+        reply_to_id = getattr(message, "reply_to_message_id", None)
+        if reply_to_id:
+            dest_reply_id = await get_dest_telegram_id(_db, SOURCE_GROUP_ID, reply_to_id)
+            if dest_reply_id:
+                try:
+                    new_msg = await client.copy_message(
+                        chat_id=DEST_GROUP_ID,
+                        from_chat_id=SOURCE_GROUP_ID,
+                        message_id=message.id,
+                        reply_to_message_id=dest_reply_id,
+                        message_thread_id=dest_thread_id,
+                    )
+                    dest_msg_id = new_msg.id
+                    logger.info(
+                        f"Copied reply {message.id} → dest {new_msg.id} "
+                        f"(reply to dest {dest_reply_id}): src thread {src_thread_id}"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to copy reply for message {message.id}: {e}", exc_info=True)
+            else:
+                logger.warning(
+                    f"No dest_telegram_id for reply_to {reply_to_id} on message {message.id} "
+                    f"— forwarding without reply context"
+                )
+                dest_msg_id = await _do_forward(client, message, dest_thread_id)
+        else:
+            dest_msg_id = await _do_forward(client, message, dest_thread_id)
+
     if DRY_RUN_DB:
         logger.info(f"[DRY_RUN_DB] Would enqueue message {message.id} (thread {src_thread_id}) for DB save")
     elif _redis is not None:
-        await enqueue(_redis, message)
-
-    if not entry.get("enabled", False):
-        logger.info(f"Thread {src_thread_id} disabled — skipping message {message.id}")
-        return
-
-    dest_thread_id = entry["dest"]
-
-    if DRY_RUN_FORWARD:
-        logger.info(
-            f"[DRY_RUN_FORWARD] Would forward message {message.id}: "
-            f"src thread {src_thread_id} → dest thread {dest_thread_id}"
-        )
-        return
-
-    try:
-        await client.forward_messages(
-            chat_id=DEST_GROUP_ID,
-            from_chat_id=SOURCE_GROUP_ID,
-            message_ids=message.id,
-            message_thread_id=dest_thread_id,
-        )
-        logger.info(f"Forwarded message {message.id}: src thread {src_thread_id} → dest thread {dest_thread_id}")
-    except MessageIdInvalid:
-        logger.warning(f"Message {message.id} no longer exists — skipping")
-    except FloodWait as e:
-        logger.warning(f"FloodWait {e.value}s for message {message.id} — waiting and retrying")
-        await asyncio.sleep(e.value)
-        try:
-            await client.forward_messages(
-                chat_id=DEST_GROUP_ID,
-                from_chat_id=SOURCE_GROUP_ID,
-                message_ids=message.id,
-                message_thread_id=dest_thread_id,
-            )
-            logger.info(
-                f"Forwarded message {message.id} (after FloodWait): "
-                f"src thread {src_thread_id} → dest thread {dest_thread_id}"
-            )
-        except Exception as retry_e:
-            logger.error(f"Failed to forward message {message.id} after FloodWait retry: {retry_e}", exc_info=True)
-    except Exception as e:
-        logger.error(f"Failed to forward message {message.id}: {e}", exc_info=True)
+        await enqueue(_redis, message, dest_telegram_id=dest_msg_id)
 
 
 async def main():
