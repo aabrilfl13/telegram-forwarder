@@ -1,5 +1,6 @@
 import asyncio
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,11 +15,22 @@ API_URL = "https://api.twelvedata.com/"
 class TwelveData(QuoteSource):
     """Twelve Data's REST API. The free plan allows 8 calls a minute and 800 a day; each call here costs one."""
 
-    def __init__(self, api_key: str, interval: str = "5min") -> None:
+    def __init__(self, api_key: str, interval: str = "5min", sleep=time.sleep) -> None:
         self.api_key = api_key
         self.interval = interval
+        self.sleep = sleep
 
     def _get(self, endpoint: str, symbol: str, **params: str) -> dict:
+        try:
+            return self._get_once(endpoint, symbol, **params)
+        except SourceUnavailable as e:
+            if "current minute" not in str(e):
+                raise
+        # Out of this minute's credits: the report asks for many tickers at once, so wait for the next minute.
+        self.sleep(61 - time.time() % 60)
+        return self._get_once(endpoint, symbol, **params)
+
+    def _get_once(self, endpoint: str, symbol: str, **params: str) -> dict:
         query = urllib.parse.urlencode({"symbol": symbol, "apikey": self.api_key, **params})
         try:
             with urllib.request.urlopen(API_URL + endpoint + "?" + query, timeout=6) as r:

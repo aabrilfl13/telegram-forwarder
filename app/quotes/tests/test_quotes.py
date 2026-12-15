@@ -80,3 +80,30 @@ def test_twelve_data_errors_map_to_domain_errors(monkeypatch):
         asyncio.run(source.intraday("ORCL"))
     answer({"symbol": "USD/EUR", "rate": 0.92, "timestamp": 1797258600})
     assert asyncio.run(source.rate("USD", "EUR")) == 0.92
+
+
+def test_chart_serves_the_expired_price_when_the_source_fails():
+    now = [0.0]
+    source = FakeSource()
+    service = Quotes(source, ttl=60, clock=lambda: now[0])
+    assert asyncio.run(service.chart("ORCL", Currency.USD)).last == 110.0
+
+    async def down(ticker: str) -> Series:
+        raise SourceUnavailable("HTTP 429")
+
+    source.intraday = down
+    now[0] = 61
+    assert asyncio.run(service.chart("ORCL", Currency.USD)).last == 110.0
+    with pytest.raises(SourceUnavailable):
+        asyncio.run(service.chart("MU", Currency.USD))
+
+
+def test_twelve_data_waits_for_the_next_minute_once(monkeypatch):
+    answers = [
+        {"code": 429, "message": "You have run out of API credits for the current minute.", "status": "error"},
+        {"symbol": "USD/EUR", "rate": 0.92, "timestamp": 1797258600},
+    ]
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(answers.pop(0)).encode()))
+    waits = []
+    assert asyncio.run(TwelveData("key", sleep=waits.append).rate("USD", "EUR")) == 0.92
+    assert len(waits) == 1 and 1 <= waits[0] <= 61
