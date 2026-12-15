@@ -1,9 +1,9 @@
 import asyncio
 import os
 
-from db import _DEFAULT_URL
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse
+from shared.database import DEFAULT_URL as _DEFAULT_URL
 from sqlalchemy.ext.asyncio import create_async_engine
 from summarize import render_report
 

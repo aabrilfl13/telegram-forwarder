@@ -4,7 +4,7 @@ import os
 
 import redis.asyncio as aioredis
 from db import save_message
-from logger import setup_logging
+from shared.log import setup_logging
 
 QUEUE_KEY = "telegram:save_queue"
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")

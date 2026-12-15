@@ -11,9 +11,9 @@ import asyncio
 import os
 from datetime import date, datetime, timedelta
 
-from db import _DEFAULT_URL
 from redis import Redis
 from rq import Queue
+from shared.database import DEFAULT_URL as _DEFAULT_URL
 from sqlalchemy.ext.asyncio import create_async_engine
 from summarize import TZ, summarize_day
 

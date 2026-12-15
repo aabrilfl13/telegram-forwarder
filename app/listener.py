@@ -10,12 +10,13 @@ from common import (
     get_mapping_entry,
     load_thread_mapping,
 )
-from db import get_dest_telegram_id, init_db
-from logger import setup_logging
+from db import get_dest_telegram_id
 from pyrogram import Client, filters
 from pyrogram.errors import FloodWait, MessageIdInvalid
 from pyrogram.handlers import MessageHandler
 from save_queue import QUEUE_KEY, connect_redis, db_worker, enqueue
+from shared.database import init_db
+from shared.log import setup_logging
 
 logger = setup_logging("listener")
 logger.info(f"Loaded {len(load_thread_mapping())} thread mappings")

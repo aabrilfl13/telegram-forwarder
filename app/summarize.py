@@ -18,8 +18,9 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from db import _DEFAULT_URL, _analyses
 from dotenv import load_dotenv
+from shared.database import DEFAULT_URL as _DEFAULT_URL
+from shared.database import analyses as _analyses
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 

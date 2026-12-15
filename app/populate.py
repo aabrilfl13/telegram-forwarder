@@ -13,11 +13,11 @@ from common import (
     load_forwarded_origins,
     load_thread_mapping,
 )
-from db import init_db
-from logger import setup_logging
 from pyrogram import Client
 from pyrogram.errors import FloodWait
 from save_queue import connect_redis, db_worker, drain_and_stop, enqueue
+from shared.database import init_db
+from shared.log import setup_logging
 
 logger = setup_logging("populate")
 
