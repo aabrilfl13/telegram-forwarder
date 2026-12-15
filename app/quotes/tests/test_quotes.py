@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from quotes.application.ports import QuoteSource
+from quotes.application.ports import MemoryCache, QuoteSource
 from quotes.application.services import Quotes
 from quotes.domain.entities import Currency, Series
 from quotes.domain.errors import SourceUnavailable, UnknownTicker
@@ -107,3 +107,11 @@ def test_twelve_data_waits_for_the_next_minute_once(monkeypatch):
     waits = []
     assert asyncio.run(TwelveData("key", sleep=waits.append).rate("USD", "EUR")) == 0.92
     assert len(waits) == 1 and 1 <= waits[0] <= 61
+
+
+def test_a_second_service_reads_the_first_ones_cache():
+    cache = MemoryCache()
+    first, second = FakeSource(), FakeSource()
+    asyncio.run(Quotes(first, ttl=60, cache=cache).chart("ORCL", Currency.EUR))
+    s = asyncio.run(Quotes(second, ttl=60, cache=cache).chart("ORCL", Currency.EUR))
+    assert (s.last, s.points[0], second.calls) == (99.0, ("2026-12-14 09:30:00", 90.0), [])
