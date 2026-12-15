@@ -15,3 +15,6 @@ wheels/
 app/data/*
 app/staticfiles/
 node_modules/
+
+
+.DS_Store
