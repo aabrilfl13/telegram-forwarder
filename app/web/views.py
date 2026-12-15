@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 
 from django.contrib.auth.decorators import login_required
@@ -10,6 +11,7 @@ from summaries.infrastructure.factory import daily_summaries
 from summaries.infrastructure.report_page import render_page
 
 _TICKER = re.compile(r"[A-Z0-9.]{1,10}")
+log = logging.getLogger(__name__)
 
 
 async def _report(days: int) -> dict | None:
@@ -41,7 +43,8 @@ def prices(request: HttpRequest, ticker: str) -> JsonResponse:
         s = asyncio.run(quotes().chart(ticker, currency))
     except UnknownTicker:
         return JsonResponse({"error": f"No hay cotización para {ticker}."}, status=404)
-    except SourceUnavailable:
+    except SourceUnavailable as e:
+        log.warning("Quotes for %s failed: %s", ticker, e)
         return JsonResponse({"error": "La fuente de cotizaciones no responde. Prueba en un minuto."}, status=502)
     return JsonResponse(
         {
