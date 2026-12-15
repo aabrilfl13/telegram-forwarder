@@ -55,3 +55,15 @@ def test_report_has_counts_hours_and_ticker_mentions():
 
 def test_report_is_none_without_summaries():
     assert asyncio.run(DailySummaries(FakeRepo(), [], TOPICS).report(7)) is None
+
+
+def test_report_lists_every_day_and_adds_the_picked_one():
+    repo = repo_with_a_day()
+    repo.saved = {d: {**SUMMARY, "titular": d} for d in ("2026-12-10", "2026-12-11", "2026-12-13", "2026-12-14")}
+    service = DailySummaries(repo, [], TOPICS)
+    data = asyncio.run(service.report(days=2, pick=date(2026, 12, 10)))
+    assert [d["day"] for d in data["days"]] == ["2026-12-14", "2026-12-13", "2026-12-10"]
+    assert [d["titular"] for d in data["all"]] == ["2026-12-14", "2026-12-13", "2026-12-11", "2026-12-10"]
+    assert data["all"][0]["short"] == "14 dic"
+    unknown = asyncio.run(service.report(days=2, pick=date(2026, 1, 1)))
+    assert [d["day"] for d in unknown["days"]] == ["2026-12-14", "2026-12-13"]
