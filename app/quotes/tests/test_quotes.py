@@ -1,12 +1,15 @@
 import asyncio
+import io
+import json
+import urllib.request
 
 import pytest
 
 from quotes.application.ports import QuoteSource
 from quotes.application.services import Quotes
 from quotes.domain.entities import Currency, Series
-from quotes.domain.errors import UnknownTicker
-from quotes.infrastructure.yahoo import parse_chart
+from quotes.domain.errors import SourceUnavailable, UnknownTicker
+from quotes.infrastructure.twelve_data import TwelveData, parse_time_series
 
 
 class FakeSource(QuoteSource):
@@ -47,14 +50,33 @@ def test_change_is_from_previous_close_when_known():
     assert s.converted(0.5, Currency.EUR).previous_close == 44.0
 
 
-def test_parse_chart_uses_exchange_time_and_skips_empty_bars():
-    result = {
-        "meta": {"currency": "USD", "exchangeTimezoneName": "America/New_York", "chartPreviousClose": 175.0},
-        "timestamp": [1797258600, 1797258900, 1797259200],  # 2026-12-14 09:30, 09:35, 09:40 New York
-        "indicators": {"quote": [{"close": [180.0, None, 181.5]}]},
+def test_parse_time_series_keeps_only_the_last_day():
+    body = {
+        "meta": {"symbol": "ORCL", "currency": "USD", "exchange_timezone": "America/New_York"},
+        "values": [
+            {"datetime": "2026-12-11 15:55:00", "close": "170.0"},
+            {"datetime": "2026-12-14 09:30:00", "close": "180.0"},
+            {"datetime": "2026-12-14 09:35:00", "close": "181.5"},
+        ],
+        "status": "ok",
     }
-    s = parse_chart("ORCL", result)
-    assert s.points == [("2026-12-14 09:30:00", 180.0), ("2026-12-14 09:40:00", 181.5)]
-    assert (s.currency, s.previous_close) == ("USD", 175.0)
+    s = parse_time_series("ORCL", body)
+    assert s.points == [("2026-12-14 09:30:00", 180.0), ("2026-12-14 09:35:00", 181.5)]
+    assert (s.currency, s.previous_close) == ("USD", None)
     with pytest.raises(UnknownTicker):
-        parse_chart("XXXX", {"meta": {}, "timestamp": [], "indicators": {"quote": [{"close": []}]}})
+        parse_time_series("XXXX", {"meta": {}, "values": [], "status": "ok"})
+
+
+def test_twelve_data_errors_map_to_domain_errors(monkeypatch):
+    def answer(body):
+        monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(body).encode()))
+
+    source = TwelveData("key")
+    answer({"code": 404, "message": "not found", "status": "error"})
+    with pytest.raises(UnknownTicker):
+        asyncio.run(source.intraday("XXXX"))
+    answer({"code": 429, "message": "run out of credits", "status": "error"})
+    with pytest.raises(SourceUnavailable, match="HTTP 429"):
+        asyncio.run(source.intraday("ORCL"))
+    answer({"symbol": "USD/EUR", "rate": 0.92, "timestamp": 1797258600})
+    assert asyncio.run(source.rate("USD", "EUR")) == 0.92
