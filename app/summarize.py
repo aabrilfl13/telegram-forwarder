@@ -278,7 +278,7 @@ async def day_data(engine, day: date, summary: dict) -> dict:
     seen = Counter(c.lstrip("$").upper() for m in msgs for c in set(_CAPS.findall(m["x"])))
     candidates = {o["ticker"] for o in summary["operaciones"]} | set(ALIASES)
     candidates |= {t for t, n in seen.items() if n >= 5 and t not in _NOT_TICKERS_REPORT}
-    alias = {t: _alias(t) for t in candidates}
+    alias = {t: _alias(t) for t in sorted(candidates)}  # ties in `most_common` keep name order
     counts = {t: sum(bool(re.search(p, m["x"], re.I if f else 0)) for m in msgs) for t, (p, f) in alias.items()}
     ticks = [[t, n] for t, n in Counter(counts).most_common(TOP_TICKERS) if n]
     shown = {t for t, _ in ticks} | {o["ticker"] for o in summary["operaciones"]}
