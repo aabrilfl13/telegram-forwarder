@@ -2,7 +2,8 @@
 
 Usage:
     uv run python app/summarize.py --day 2026-12-14 --dry-run   # digest only, no API call
-    uv run python app/summarize.py --day 2026-12-14             # summarize and store in `analyses`
+    uv run python app/summarize.py --day 2026-12-14             # summarize, store in `analyses`, write the report
+    uv run python app/summarize.py --report                      # only rewrite the HTML report of the last days
 """
 
 import argparse
@@ -12,6 +13,7 @@ import os
 import re
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import anthropic
@@ -27,6 +29,9 @@ FEED_TOPIC = int(os.environ["SUMMARY_FEED_TOPIC"])  # the analyst's posts
 COMMENTS_TOPIC = int(os.environ["SUMMARY_COMMENTS_TOPIC"])  # the members' comments
 TZ = ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid"))
 MODEL = os.getenv("SUMMARY_MODEL", "claude-opus-5-5")
+
+REPORT_PATH = Path(os.getenv("REPORT_PATH", "app/data/reports/informe.html"))
+TEMPLATE = Path(__file__).parent / "templates" / "report.html"
 
 MIN_CHARS = 80  # comments this long are kept even without a ticker or replies
 MIN_REPLIES = 2
@@ -225,15 +230,113 @@ def to_markdown(day: date, r: dict) -> str:
     return "\n".join(out)
 
 
+# Names the chat uses instead of the ticker. Tickers of 1-2 letters match only in capitals.
+ALIASES = {
+    "ORCL": "oracle|orcl",
+    "NVDA": "nvidia|nvda",
+    "AVGO": "avgo|broadcom",
+    "SPCX": "spcx|space ?x|space|musk",
+    "NFLX": "netflix|nflx",
+    "FN": "\\bFN\\b|fabrinet",
+    "MDB": "mdb|mongo\\w*",
+}
+_NOT_TICKERS_REPORT = _NOT_TICKERS | set("IA FED CEO EEUU USA USD EUR ETF IPC BPA PER CAPEX TP SL BE PDF IPO".split())
+TOP_TICKERS = 8
+
+
+def _alias(ticker: str) -> tuple[str, str]:
+    if ticker in ALIASES:
+        return ALIASES[ticker], "i"
+    return rf"\b{re.escape(ticker)}\b", "" if len(ticker) <= 2 else "i"
+
+
+async def day_data(engine, day: date, summary: dict) -> dict:
+    """Everything the report page shows for one day: the stored summary plus counts and messages."""
+    start, end = _utc_bounds(day)
+    async with engine.connect() as conn:
+        feed = await _fetch(conn, FEED_TOPIC, start, end)
+        comments = await _fetch(conn, COMMENTS_TOPIC, start, end)
+        people = await conn.scalar(
+            text(
+                "SELECT COUNT(DISTINCT m.user_id) FROM messages m JOIN topics t ON t.id = m.topic_id "
+                "WHERE t.telegram_topic_id = :topic AND m.date >= :start AND m.date < :end"
+            ),
+            {"topic": COMMENTS_TOPIC, "start": start, "end": end},
+        )
+    msgs = []
+    for topic, rows in ((FEED_TOPIC, feed), (COMMENTS_TOPIC, comments)):
+        for r in rows:
+            m = {"t": _local_hm(r.date), "a": r.author, "x": r.text}
+            if topic == FEED_TOPIC:
+                m["j"] = 1
+            if r.reply_to_telegram_id != topic and r.reply_author:  # topic root is not a real reply
+                m["r"] = r.reply_author
+            msgs.append(m)
+    msgs.sort(key=lambda m: m["t"])
+
+    hours = lambda rows: [sum(int(_local_hm(r.date)[:2]) == h for r in rows) for h in range(24)]  # noqa: E731
+    seen = Counter(c.lstrip("$").upper() for m in msgs for c in set(_CAPS.findall(m["x"])))
+    candidates = {o["ticker"] for o in summary["operaciones"]} | set(ALIASES)
+    candidates |= {t for t, n in seen.items() if n >= 5 and t not in _NOT_TICKERS_REPORT}
+    alias = {t: _alias(t) for t in candidates}
+    counts = {t: sum(bool(re.search(p, m["x"], re.I if f else 0)) for m in msgs) for t, (p, f) in alias.items()}
+    ticks = [[t, n] for t, n in Counter(counts).most_common(TOP_TICKERS) if n]
+    shown = {t for t, _ in ticks} | {o["ticker"] for o in summary["operaciones"]}
+    return {
+        "day": day.isoformat(),
+        "short": f"{day.day} {_MONTHS[day.month - 1][:3]}",
+        "label": f"{_WEEKDAYS[day.weekday()]} {day.day} de {_MONTHS[day.month - 1]} de {day.year}",
+        "s": summary,
+        "k": {"feed": len(feed), "comments": len(comments), "people": people},
+        "com": hours(comments),
+        "feed": hours(feed),
+        "ticks": ticks,
+        "alias": {t: alias[t] for t in sorted(shown) if counts.get(t)},
+        "msgs": msgs,
+    }
+
+
+_WEEKDAYS = "lunes martes miércoles jueves viernes sábado domingo".split()
+_MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+
+
+async def write_report(engine, days: int) -> Path:
+    """Render the last `days` stored summaries, newest first, into one HTML page with a day switcher."""
+    async with engine.connect() as conn:
+        await conn.run_sync(_analyses.create, checkfirst=True)
+        rows = (
+            await conn.execute(
+                text("SELECT result_json FROM analyses WHERE analysis_type = 'daily_summary' ORDER BY id")
+            )
+        ).all()
+    latest = {}  # day -> newest summary of that day
+    for (raw,) in rows:
+        r = json.loads(raw)
+        latest[r.pop("day")] = r
+    picked = sorted(latest, reverse=True)[:days]
+    if not picked:
+        raise SystemExit("No stored daily summaries yet")
+    data = {"days": [await day_data(engine, date.fromisoformat(d), latest[d]) for d in picked]}
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")  # keep the <script> block closed
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    REPORT_PATH.write_text(TEMPLATE.read_text().replace("/*DATA*/", payload))
+    return REPORT_PATH
+
+
 async def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--day", type=date.fromisoformat, default=datetime.now(TZ).date() - timedelta(days=1))
     p.add_argument("--dry-run", action="store_true", help="print the digest and its size, call no API")
     p.add_argument("--no-store", action="store_true", help="do not save the result in `analyses`")
+    p.add_argument("--report", action="store_true", help="only rewrite the HTML report from stored summaries")
+    p.add_argument("--days", type=int, default=7, help="days in the HTML report (default 7)")
     args = p.parse_args()
 
     engine = create_async_engine(os.getenv("DATABASE_URL") or _DEFAULT_URL)
     try:
+        if args.report:
+            print(await write_report(engine, args.days))
+            return
         digest, stats = await build_digest(engine, args.day)
         if args.dry_run:
             print(digest)
@@ -247,6 +350,8 @@ async def main() -> None:
         print(to_markdown(args.day, result))
         u = response.usage
         print(f"\n-- {response.model}: {u.input_tokens} input / {u.output_tokens} output tokens")
+        if not args.no_store:
+            print(await write_report(engine, args.days))
     finally:
         await engine.dispose()
 
