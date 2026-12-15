@@ -19,6 +19,7 @@ class _ColorFormatter(logging.Formatter):
 
 
 def setup_logging(name: str) -> logging.Logger:
+    """Colored root logger at `LOG_LEVEL`, quieter pyrogram, and DB logs at `DB_LOG_LEVEL`."""
     handler = logging.StreamHandler()
     handler.setFormatter(
         _ColorFormatter(

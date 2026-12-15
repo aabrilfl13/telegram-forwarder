@@ -1,0 +1,47 @@
+from datetime import date
+from zoneinfo import ZoneInfo
+
+from summaries.application.ports import SummaryModel, SummaryRepository
+from summaries.domain.entities import ChatMessage, Topics, Usage
+
+TOPICS = Topics(feed=1, comments=2, tz=ZoneInfo("Europe/Madrid"))
+SUMMARY = {"animo": "mixto", "titular": "t", "entradilla": "e", "operaciones": [], "temas": [], "destacado": None}
+
+
+def chat(id: int, date: str, text: str, author: str = "Ana", reply_to: int = 2, reply_author: str | None = None):
+    return ChatMessage(id, date, text, reply_to, author, reply_author)
+
+
+class FakeRepo(SummaryRepository):
+    def __init__(self, by_topic: dict[int, list[ChatMessage]] | None = None) -> None:
+        self.by_topic = by_topic or {}
+        self.saved: dict[str, dict] = {}
+
+    async def messages(self, topic: int, start: str, end: str) -> list[ChatMessage]:
+        return [m for m in self.by_topic.get(topic, []) if start <= m.date < end]
+
+    async def people(self, topic: int, start: str, end: str) -> int:
+        return len({m.author for m in await self.messages(topic, start, end)})
+
+    async def save(self, day: date, summary: dict, usage: Usage) -> None:
+        self.saved[day.isoformat()] = summary
+
+    async def summaries(self) -> dict[str, dict]:
+        return self.saved
+
+
+class FakeModel(SummaryModel):
+    def __init__(self, name: str, answer: dict | Exception | None = None, configured: bool = True) -> None:
+        self.name = name
+        self.answer = answer
+        self._configured = configured
+        self.calls = 0
+
+    def configured(self) -> bool:
+        return self._configured
+
+    async def summarize(self, digest: str) -> tuple[dict, Usage]:
+        self.calls += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer, Usage(self.name, 1, 2)
