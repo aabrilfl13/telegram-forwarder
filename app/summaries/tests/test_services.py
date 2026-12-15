@@ -1,0 +1,57 @@
+import asyncio
+from datetime import date
+
+import pytest
+
+from summaries.application.services import DailySummaries
+from summaries.domain.errors import NoMessages, NoSummary
+from summaries.tests.fakes import SUMMARY, TOPICS, FakeModel, FakeRepo, chat
+
+DAY = date(2026, 12, 14)
+
+
+def repo_with_a_day() -> FakeRepo:
+    return FakeRepo(
+        {
+            1: [chat(1, "2026-12-14 10:00:00", "Compro ORCL a 180", author="Autor", reply_to=1)],
+            2: [chat(2, "2026-12-14 11:00:00", "Oracle sube"), chat(3, "2026-12-14 11:30:00", "nvidia", "Leo")],
+        }
+    )
+
+
+def test_first_configured_model_that_answers_wins_and_is_stored():
+    repo = repo_with_a_day()
+    off, broken, good = FakeModel("a", configured=False), FakeModel("b", RuntimeError("limit")), FakeModel("c", SUMMARY)
+    summary, usage = asyncio.run(DailySummaries(repo, [off, broken, good], TOPICS).summarize_day(DAY))
+    assert summary == SUMMARY and usage.model == "c"
+    assert (off.calls, broken.calls) == (0, 1)
+    assert repo.saved == {"2026-12-14": SUMMARY}
+
+
+def test_no_summary_when_every_model_fails():
+    service = DailySummaries(repo_with_a_day(), [FakeModel("b", RuntimeError("limit"))], TOPICS)
+    with pytest.raises(NoSummary, match="b: limit"):
+        asyncio.run(service.summarize_day(DAY))
+
+
+def test_empty_day_calls_no_model():
+    model = FakeModel("c", SUMMARY)
+    with pytest.raises(NoMessages):
+        asyncio.run(DailySummaries(FakeRepo(), [model], TOPICS).summarize_day(DAY))
+    assert model.calls == 0
+
+
+def test_report_has_counts_hours_and_ticker_mentions():
+    repo = repo_with_a_day()
+    repo.saved = {"2026-12-13": SUMMARY, "2026-12-14": {**SUMMARY, "operaciones": [{"ticker": "ORCL"}]}}
+    data = asyncio.run(DailySummaries(repo, [], TOPICS).report(days=1))
+    [day] = data["days"]
+    assert (day["day"], day["short"], day["label"]) == ("2026-12-14", "14 dic", "lunes 14 de diciembre de 2026")
+    assert day["k"] == {"feed": 1, "comments": 2, "people": 2}
+    assert day["com"][12] == 2 and day["feed"][11] == 1  # Madrid hours
+    assert day["ticks"][0] == ["ORCL", 2]
+    assert day["msgs"][0] == {"t": "11:00", "a": "Autor", "x": "Compro ORCL a 180", "j": 1}
+
+
+def test_report_is_none_without_summaries():
+    assert asyncio.run(DailySummaries(FakeRepo(), [], TOPICS).report(7)) is None

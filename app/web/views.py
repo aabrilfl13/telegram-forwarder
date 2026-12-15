@@ -1,26 +1,21 @@
 import asyncio
-import os
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
-from shared.database import DEFAULT_URL as _DEFAULT_URL
-from sqlalchemy.ext.asyncio import create_async_engine
-from summarize import render_report
+from django.http import HttpRequest, HttpResponse
+from summaries.infrastructure.factory import daily_summaries
+from summaries.infrastructure.report_page import render_page
 
 
-async def _render(days: int) -> str | None:
-    engine = create_async_engine(os.getenv("DATABASE_URL") or _DEFAULT_URL)
-    try:
-        return await render_report(engine, days)
-    finally:
-        await engine.dispose()
+async def _report(days: int) -> dict | None:
+    async with daily_summaries() as service:
+        return await service.report(days)
 
 
 @login_required
-def report(request):
+def report(request: HttpRequest) -> HttpResponse:
     dias = request.GET.get("dias", "")
     days = min(int(dias), 60) if dias.isdigit() and int(dias) else 7
-    html = asyncio.run(_render(days))
-    if html is None:
+    data = asyncio.run(_report(days))
+    if data is None:
         return HttpResponse("Todavía no hay resúmenes diarios guardados.", content_type="text/plain; charset=utf-8")
-    return HttpResponse(html)
+    return HttpResponse(render_page(data))
