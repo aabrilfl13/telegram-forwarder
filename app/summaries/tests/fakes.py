@@ -2,9 +2,9 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from summaries.application.ports import SummaryModel, SummaryRepository
-from summaries.domain.entities import ChatMessage, Topics, Usage
+from summaries.domain.entities import ChatMessage, Topic, Topics, Usage
 
-TOPICS = Topics(feed=1, comments=2, tz=ZoneInfo("Europe/Madrid"))
+TOPICS = Topics((Topic(1, "Canal del analista", "posts"), Topic(2, "Comentarios", "chat")), ZoneInfo("Europe/Madrid"))
 SUMMARY = {"animo": "mixto", "titular": "t", "entradilla": "e", "operaciones": [], "temas": [], "destacado": None}
 
 
@@ -20,8 +20,8 @@ class FakeRepo(SummaryRepository):
     async def messages(self, topic: int, start: str, end: str) -> list[ChatMessage]:
         return [m for m in self.by_topic.get(topic, []) if start <= m.date < end]
 
-    async def people(self, topic: int, start: str, end: str) -> int:
-        return len({m.author for m in await self.messages(topic, start, end)})
+    async def people(self, topics: list[int], start: str, end: str) -> int:
+        return len({m.author for t in topics for m in await self.messages(t, start, end)})
 
     async def save(self, day: date, summary: dict, usage: Usage) -> None:
         self.saved[day.isoformat()] = summary

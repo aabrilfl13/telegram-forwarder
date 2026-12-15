@@ -72,15 +72,18 @@ def comment_filter(rows: list[ChatMessage], topic: int) -> Callable[[ChatMessage
     return lambda r: len(r.text) >= MIN_CHARS or has_ticker(r.text) or replies[r.telegram_id] >= MIN_REPLIES
 
 
-def build_digest(
-    day: date, topics: Topics, feed: list[ChatMessage], comments: list[ChatMessage]
-) -> tuple[str, dict[str, int]]:
-    feed_lines = render(feed, topics.feed, topics.tz, merge=False)  # keep each alert's time
-    comment_lines = render(comments, topics.comments, topics.tz, comment_filter(comments, topics.comments))
-    digest = (
-        f"# Día {day.isoformat()} (hora {topics.tz.key})\n\n"
-        f"## Canal del analista ({len(feed)} mensajes)\n" + "\n".join(feed_lines) + "\n\n"
-        f"## Comentarios ({len(comments)} mensajes, filtrados)\n" + "\n".join(comment_lines) + "\n"
-    )
-    stats = {"feed_msgs": len(feed), "comment_msgs": len(comments), "comment_lines": len(comment_lines)}
-    return digest, stats
+def build_digest(day: date, topics: Topics, rows: dict[int, list[ChatMessage]]) -> tuple[str, dict[str, int]]:
+    """One section per topic: every post of a `posts` topic, the filtered messages of a `chat` one."""
+    sections, stats = [], {"msgs": 0, "lines": 0}
+    for t in topics.items:
+        msgs = rows[t.id]
+        if t.posts:
+            lines = render(msgs, t.id, topics.tz, merge=False)  # keep each alert's time
+            head = f"## {t.name} ({len(msgs)} mensajes)"
+        else:
+            lines = render(msgs, t.id, topics.tz, comment_filter(msgs, t.id))
+            head = f"## {t.name} ({len(msgs)} mensajes, filtrados)"
+        sections.append(head + "\n" + "\n".join(lines) + "\n")
+        stats["msgs"] += len(msgs)
+        stats["lines"] += len(lines)
+    return f"# Día {day.isoformat()} (hora {topics.tz.key})\n\n" + "\n".join(sections), stats

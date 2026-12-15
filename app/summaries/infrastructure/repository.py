@@ -2,7 +2,7 @@ import json
 from datetime import date
 
 from shared.database import analyses
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from summaries.application.ports import SummaryRepository
@@ -12,11 +12,11 @@ SUMMARY_TYPE = "daily_summary"
 
 
 class SqlAlchemySummaryRepository(SummaryRepository):
-    """Messages from the forwarder's tables; summaries in `analyses`, attached to the comments topic."""
+    """Messages from the forwarder's tables; summaries in `analyses`, attached to `topic`."""
 
-    def __init__(self, engine: AsyncEngine, comments_topic: int) -> None:
+    def __init__(self, engine: AsyncEngine, topic: int) -> None:
         self.engine = engine
-        self.comments_topic = comments_topic
+        self.topic = topic
 
     async def messages(self, topic: int, start: str, end: str) -> list[ChatMessage]:
         async with self.engine.connect() as conn:
@@ -39,14 +39,14 @@ class SqlAlchemySummaryRepository(SummaryRepository):
             )
             return [ChatMessage(*r) for r in rows.all()]
 
-    async def people(self, topic: int, start: str, end: str) -> int:
+    async def people(self, topics: list[int], start: str, end: str) -> int:
         async with self.engine.connect() as conn:
             return await conn.scalar(
                 text(
                     "SELECT COUNT(DISTINCT m.user_id) FROM messages m JOIN topics t ON t.id = m.topic_id "
-                    "WHERE t.telegram_topic_id = :topic AND m.date >= :start AND m.date < :end"
-                ),
-                {"topic": topic, "start": start, "end": end},
+                    "WHERE t.telegram_topic_id IN :topics AND m.date >= :start AND m.date < :end"
+                ).bindparams(bindparam("topics", expanding=True)),
+                {"topics": topics, "start": start, "end": end},
             )
 
     async def save(self, day: date, summary: dict, usage: Usage) -> None:
@@ -65,7 +65,7 @@ class SqlAlchemySummaryRepository(SummaryRepository):
                     "inp": usage.input_tokens,
                     "out": usage.output_tokens,
                     "result": json.dumps({"day": day.isoformat(), **summary}, ensure_ascii=False),
-                    "topic": self.comments_topic,
+                    "topic": self.topic,
                 },
             )
 

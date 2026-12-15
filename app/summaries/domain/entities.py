@@ -22,9 +22,25 @@ class Usage:
 
 
 @dataclass(frozen=True)
-class Topics:
-    """Which forum topics are summarized (their `telegram_topic_id`), and the time zone of a "day"."""
+class Topic:
+    """A forum topic that goes into the summary."""
 
-    feed: int  # the analyst's alerts
-    comments: int  # the members' chat
+    id: int  # its `telegram_topic_id`, stable across DBs unlike `topics.id`
+    name: str
+    kind: str  # "posts": every message is kept (an analyst's alerts); "chat": only the meaningful ones
+
+    @property
+    def posts(self) -> bool:
+        return self.kind == "posts"
+
+
+@dataclass(frozen=True)
+class Topics:
+    """The topics summarized together, and the time zone of a "day"."""
+
+    items: tuple[Topic, ...]
     tz: ZoneInfo
+
+    @property
+    def chats(self) -> list[int]:
+        return [t.id for t in self.items if not t.posts]
