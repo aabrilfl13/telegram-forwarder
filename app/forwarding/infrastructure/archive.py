@@ -6,6 +6,8 @@ from shared.log import setup_logging
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
+from forwarding.application.ports import MessageArchive
+
 logger = setup_logging("db")
 
 
@@ -238,3 +240,14 @@ async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | Non
         f"topic={message.message_thread_id or 1} media={media_type or 'none'} → row_id={message_row_id}"
     )
     return message_row_id
+
+
+class SqlAlchemyArchive(MessageArchive):
+    def __init__(self, engine: AsyncEngine) -> None:
+        self.engine = engine
+
+    async def save(self, message: object, dest_telegram_id: int | None) -> None:
+        await save_message(self.engine, message, dest_telegram_id=dest_telegram_id)
+
+    async def dest_id_for(self, chat_id: int, telegram_id: int) -> int | None:
+        return await get_dest_telegram_id(self.engine, chat_id, telegram_id)
