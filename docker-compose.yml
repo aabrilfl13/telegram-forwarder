@@ -39,7 +39,7 @@ services:
 
   scheduler:
     <<: *app
-    command: rq cron --url redis://redis:6379 schedule.py
+    command: rq cron --url redis://redis:6379 summaries/interface/schedule.py
 
   redis:
     image: redis:7-alpine

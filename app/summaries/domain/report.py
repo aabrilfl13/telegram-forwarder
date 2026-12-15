@@ -1,0 +1,72 @@
+"""What the report page shows for one day, computed from the stored summary and the day's messages."""
+
+import re
+from collections import Counter
+from datetime import date
+from zoneinfo import ZoneInfo
+
+from summaries.domain.digest import CAPS, NOT_TICKERS, is_reply, local_hm
+from summaries.domain.entities import ChatMessage, Topics
+
+# Names the chat uses instead of the ticker. Tickers of 1-2 letters match only in capitals.
+ALIASES = {
+    "ORCL": "oracle|orcl",
+    "NVDA": "nvidia|nvda",
+    "AVGO": "avgo|broadcom",
+    "SPCX": "spcx|space ?x|space|musk",
+    "NFLX": "netflix|nflx",
+    "FN": "\\bFN\\b|fabrinet",
+    "MDB": "mdb|mongo\\w*",
+}
+_NOT_TICKERS_REPORT = NOT_TICKERS | set("IA FED CEO EEUU USA USD EUR ETF IPC BPA PER CAPEX TP SL BE PDF IPO".split())
+TOP_TICKERS = 8
+_WEEKDAYS = "lunes martes miércoles jueves viernes sábado domingo".split()
+_MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+
+
+def _alias(ticker: str) -> tuple[str, str]:
+    """A ticker's search pattern and its JavaScript regex flags."""
+    if ticker in ALIASES:
+        return ALIASES[ticker], "i"
+    return rf"\b{re.escape(ticker)}\b", "" if len(ticker) <= 2 else "i"
+
+
+def _hours(rows: list[ChatMessage], tz: ZoneInfo) -> list[int]:
+    by_hour = Counter(int(local_hm(r.date, tz)[:2]) for r in rows)
+    return [by_hour[h] for h in range(24)]
+
+
+def day_report(
+    day: date, summary: dict, topics: Topics, feed: list[ChatMessage], comments: list[ChatMessage], people: int
+) -> dict:
+    """Summary, counts, top tickers and every message of the day, in the shape the page's script reads."""
+    msgs = []
+    for topic, rows in ((topics.feed, feed), (topics.comments, comments)):
+        for r in rows:
+            m = {"t": local_hm(r.date, topics.tz), "a": r.author, "x": r.text}
+            if topic == topics.feed:
+                m["j"] = 1
+            if is_reply(r, topic):
+                m["r"] = r.reply_author
+            msgs.append(m)
+    msgs.sort(key=lambda m: m["t"])
+
+    seen = Counter(c.lstrip("$").upper() for m in msgs for c in set(CAPS.findall(m["x"])))
+    candidates = {o["ticker"] for o in summary["operaciones"]} | set(ALIASES)
+    candidates |= {t for t, n in seen.items() if n >= 5 and t not in _NOT_TICKERS_REPORT}
+    alias = {t: _alias(t) for t in sorted(candidates)}  # ties in `most_common` keep name order
+    counts = {t: sum(bool(re.search(p, m["x"], re.I if f else 0)) for m in msgs) for t, (p, f) in alias.items()}
+    ticks = [[t, n] for t, n in Counter(counts).most_common(TOP_TICKERS) if n]
+    shown = {t for t, _ in ticks} | {o["ticker"] for o in summary["operaciones"]}
+    return {
+        "day": day.isoformat(),
+        "short": f"{day.day} {_MONTHS[day.month - 1][:3]}",
+        "label": f"{_WEEKDAYS[day.weekday()]} {day.day} de {_MONTHS[day.month - 1]} de {day.year}",
+        "s": summary,
+        "k": {"feed": len(feed), "comments": len(comments), "people": people},
+        "com": _hours(comments, topics.tz),
+        "feed": _hours(feed, topics.tz),
+        "ticks": ticks,
+        "alias": {t: alias[t] for t in sorted(shown) if counts.get(t)},
+        "msgs": msgs,
+    }

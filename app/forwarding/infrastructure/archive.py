@@ -1,173 +1,19 @@
 import json
-import os
-from pathlib import Path
 
-from logger import setup_logging
 from pyrogram.types import Message
-from sqlalchemy import (
-    BigInteger,
-    Column,
-    ForeignKey,
-    Integer,
-    MetaData,
-    String,
-    Table,
-    Text,
-    UniqueConstraint,
-    event,
-    func,
-    select,
-    text,
-)
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
+from shared.database import chats, media_files, messages, telegram_users, topics, upsert
+from shared.log import setup_logging
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+
+from forwarding.application.ports import MessageArchive
 
 logger = setup_logging("db")
-
-DB_PATH = Path(__file__).parent / "data" / "messages.db"
-_DEFAULT_URL = f"sqlite+aiosqlite:///{DB_PATH}"
-
-_metadata = MetaData()
-
-_chats = Table(
-    "chats",
-    _metadata,
-    Column("id", BigInteger, primary_key=True),
-    Column("title", Text),
-    Column("type", String(32)),
-    Column("username", String(128)),
-    Column("updated_at", Text, server_default=func.current_timestamp()),
-)
-
-_topics = Table(
-    "topics",
-    _metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("chat_id", BigInteger, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False),
-    Column("telegram_topic_id", Integer, nullable=False),
-    Column("name", Text),
-    Column("mirror_topic_id", Integer, ForeignKey("topics.id")),
-    UniqueConstraint("chat_id", "telegram_topic_id"),
-)
-
-_telegram_users = Table(
-    "telegram_users",
-    _metadata,
-    Column("id", BigInteger, primary_key=True),
-    Column("username", String(128)),
-    Column("first_name", Text),
-    Column("last_name", Text),
-    Column("is_bot", Integer, nullable=False, server_default="0"),
-    Column("photo_small_file_id", Text),
-    Column("photo_big_file_id", Text),
-    Column("updated_at", Text, server_default=func.current_timestamp()),
-)
-
-_messages = Table(
-    "messages",
-    _metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("telegram_id", BigInteger, nullable=False),
-    Column("chat_id", BigInteger, ForeignKey("chats.id"), nullable=False),
-    Column("topic_id", Integer, ForeignKey("topics.id")),
-    Column("user_id", BigInteger, ForeignKey("telegram_users.id")),
-    Column("text", Text),
-    Column("date", Text, nullable=False),
-    Column("reply_to_telegram_id", BigInteger),
-    Column("reply_to_top_telegram_id", BigInteger),
-    Column("reply_to_user_id", BigInteger, ForeignKey("telegram_users.id")),
-    Column("reply_to_text", Text),
-    Column("has_media", Integer, nullable=False, server_default="0"),
-    Column("media_type", String(32)),
-    Column("dest_telegram_id", BigInteger),
-    Column("raw_json", Text),
-    Column("created_at", Text, server_default=func.current_timestamp()),
-    UniqueConstraint("chat_id", "telegram_id"),
-)
-
-_media_files = Table(
-    "media_files",
-    _metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("message_id", Integer, ForeignKey("messages.id", ondelete="CASCADE"), nullable=False),
-    Column("file_id", Text),
-    Column("file_unique_id", Text),
-    Column("media_type", String(32), nullable=False),
-    Column("file_name", Text),
-    Column("mime_type", String(128)),
-    Column("file_size", Integer),
-    Column("width", Integer),
-    Column("height", Integer),
-    Column("duration", Integer),
-    Column("local_path", Text),
-    Column("downloaded", Integer, nullable=False, server_default="0"),
-    Column("created_at", Text, server_default=func.current_timestamp()),
-)
-
-_analyses = Table(
-    "analyses",
-    _metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("message_id", Integer, ForeignKey("messages.id")),
-    Column("topic_id", Integer, ForeignKey("topics.id")),
-    Column("analysis_type", String(64), nullable=False),
-    Column("model", String(64), nullable=False),
-    Column("input_tokens", Integer),
-    Column("output_tokens", Integer),
-    Column("result_json", Text),
-    Column("created_at", Text, server_default=func.current_timestamp()),
-)
-
-
-def _insert(engine: AsyncEngine, table: Table):
-    """Return a dialect-aware insert that supports on_conflict_do_update."""
-    if engine.dialect.name == "sqlite":
-        from sqlalchemy.dialects.sqlite import insert
-    else:
-        from sqlalchemy.dialects.postgresql import insert
-    return insert(table)
-
-
-async def init_db(url: str | None = None) -> AsyncEngine:
-    db_url = url or os.getenv("DATABASE_URL", _DEFAULT_URL)
-    engine = create_async_engine(db_url)
-
-    if engine.dialect.name == "sqlite":
-
-        @event.listens_for(engine.sync_engine, "connect")
-        def _set_pragmas(dbapi_conn, _):
-            cur = dbapi_conn.cursor()
-            cur.execute("PRAGMA journal_mode=WAL")
-            cur.execute("PRAGMA foreign_keys=ON")
-            cur.close()
-
-    async with engine.begin() as conn:
-        await conn.run_sync(_metadata.create_all)
-        await _migrate(conn)
-
-    logger.info(f"Database ready — {db_url}")
-    return engine
-
-
-async def _migrate(conn: AsyncConnection) -> None:
-    """Add columns introduced after the initial schema, safe to run on existing DBs."""
-    new_cols = [
-        ("telegram_users", "photo_small_file_id", "TEXT"),
-        ("telegram_users", "photo_big_file_id", "TEXT"),
-        ("messages", "reply_to_top_telegram_id", "INTEGER"),
-        ("messages", "reply_to_user_id", "INTEGER"),
-        ("messages", "reply_to_text", "TEXT"),
-        ("messages", "dest_telegram_id", "INTEGER"),
-    ]
-    for table, col, col_type in new_cols:
-        try:
-            await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
-        except Exception:
-            pass  # column already exists
 
 
 async def _upsert_chat(engine: AsyncEngine, conn: AsyncConnection, chat) -> int:
     type_ = str(chat.type).split(".")[-1].lower() if getattr(chat, "type", None) else None
-    ins = _insert(engine, _chats).values(
+    ins = upsert(engine, chats).values(
         id=chat.id,
         title=getattr(chat, "title", None),
         type=type_,
@@ -194,7 +40,7 @@ async def _upsert_topic(
     telegram_topic_id: int,
     name: str | None = None,
 ) -> int:
-    ins = _insert(engine, _topics).values(
+    ins = upsert(engine, topics).values(
         chat_id=chat_id,
         telegram_topic_id=telegram_topic_id,
         name=name,
@@ -202,8 +48,8 @@ async def _upsert_topic(
     result = await conn.execute(
         ins.on_conflict_do_update(
             index_elements=["chat_id", "telegram_topic_id"],
-            set_={"name": func.coalesce(ins.excluded.name, _topics.c.name)},
-        ).returning(_topics.c.id)
+            set_={"name": func.coalesce(ins.excluded.name, topics.c.name)},
+        ).returning(topics.c.id)
     )
     return result.scalar_one()
 
@@ -216,7 +62,7 @@ async def _upsert_telegram_user(
     if telegram_user is None:
         return None
     photo = getattr(telegram_user, "photo", None)
-    ins = _insert(engine, _telegram_users).values(
+    ins = upsert(engine, telegram_users).values(
         id=telegram_user.id,
         username=getattr(telegram_user, "username", None),
         first_name=getattr(telegram_user, "first_name", None),
@@ -233,9 +79,9 @@ async def _upsert_telegram_user(
                 "first_name": ins.excluded.first_name,
                 "last_name": ins.excluded.last_name,
                 "photo_small_file_id": func.coalesce(
-                    ins.excluded.photo_small_file_id, _telegram_users.c.photo_small_file_id
+                    ins.excluded.photo_small_file_id, telegram_users.c.photo_small_file_id
                 ),
-                "photo_big_file_id": func.coalesce(ins.excluded.photo_big_file_id, _telegram_users.c.photo_big_file_id),
+                "photo_big_file_id": func.coalesce(ins.excluded.photo_big_file_id, telegram_users.c.photo_big_file_id),
                 "updated_at": func.current_timestamp(),
             },
         )
@@ -288,8 +134,8 @@ async def link_mirror_topics(
     async with engine.begin() as conn:
         src_id = await _upsert_topic(engine, conn, src_chat_id, src_telegram_topic_id)
         dest_id = await _upsert_topic(engine, conn, dest_chat_id, dest_telegram_topic_id)
-        await conn.execute(_topics.update().where(_topics.c.id == src_id).values(mirror_topic_id=dest_id))
-        await conn.execute(_topics.update().where(_topics.c.id == dest_id).values(mirror_topic_id=src_id))
+        await conn.execute(topics.update().where(topics.c.id == src_id).values(mirror_topic_id=dest_id))
+        await conn.execute(topics.update().where(topics.c.id == dest_id).values(mirror_topic_id=src_id))
 
 
 def _to_raw_json(source) -> str | None:
@@ -307,9 +153,9 @@ async def get_dest_telegram_id(engine: AsyncEngine, chat_id: int, telegram_id: i
     async with engine.connect() as conn:
         logger.debug(f"Looking up dest_telegram_id for chat {chat_id} telegram_id {telegram_id}")
         result = await conn.execute(
-            select(_messages.c.dest_telegram_id)
-            .where(_messages.c.chat_id == chat_id)
-            .where(_messages.c.telegram_id == telegram_id)
+            select(messages.c.dest_telegram_id)
+            .where(messages.c.chat_id == chat_id)
+            .where(messages.c.telegram_id == telegram_id)
         )
         row = result.fetchone()
         logger.debug(f"Lookup result: {row[0] if row else None}")
@@ -339,7 +185,7 @@ async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | Non
             reply_to_user_row_id = await _upsert_telegram_user(engine, conn, getattr(reply_msg, "from_user", None))
             reply_to_text = getattr(reply_msg, "text", None) or getattr(reply_msg, "caption", None)
 
-        ins = _insert(engine, _messages).values(
+        ins = upsert(engine, messages).values(
             telegram_id=message.id,
             chat_id=message.chat.id,
             topic_id=topic_row_id,
@@ -359,23 +205,23 @@ async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | Non
             ins.on_conflict_do_update(
                 index_elements=["chat_id", "telegram_id"],
                 set_={
-                    "text": func.coalesce(ins.excluded.text, _messages.c.text),
-                    "user_id": func.coalesce(ins.excluded.user_id, _messages.c.user_id),
-                    "reply_to_user_id": func.coalesce(ins.excluded.reply_to_user_id, _messages.c.reply_to_user_id),
-                    "reply_to_text": func.coalesce(ins.excluded.reply_to_text, _messages.c.reply_to_text),
+                    "text": func.coalesce(ins.excluded.text, messages.c.text),
+                    "user_id": func.coalesce(ins.excluded.user_id, messages.c.user_id),
+                    "reply_to_user_id": func.coalesce(ins.excluded.reply_to_user_id, messages.c.reply_to_user_id),
+                    "reply_to_text": func.coalesce(ins.excluded.reply_to_text, messages.c.reply_to_text),
                     "has_media": ins.excluded.has_media,
-                    "media_type": func.coalesce(ins.excluded.media_type, _messages.c.media_type),
-                    "dest_telegram_id": func.coalesce(ins.excluded.dest_telegram_id, _messages.c.dest_telegram_id),
+                    "media_type": func.coalesce(ins.excluded.media_type, messages.c.media_type),
+                    "dest_telegram_id": func.coalesce(ins.excluded.dest_telegram_id, messages.c.dest_telegram_id),
                 },
-            ).returning(_messages.c.id)
+            ).returning(messages.c.id)
         )
         message_row_id = result.scalar_one()
 
         if media_obj is not None:
-            exists = await conn.execute(select(_media_files.c.id).where(_media_files.c.message_id == message_row_id))
+            exists = await conn.execute(select(media_files.c.id).where(media_files.c.message_id == message_row_id))
             if exists.fetchone() is None:
                 await conn.execute(
-                    _media_files.insert().values(
+                    media_files.insert().values(
                         message_id=message_row_id,
                         file_id=getattr(media_obj, "file_id", None),
                         file_unique_id=getattr(media_obj, "file_unique_id", None),
@@ -394,3 +240,14 @@ async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | Non
         f"topic={message.message_thread_id or 1} media={media_type or 'none'} → row_id={message_row_id}"
     )
     return message_row_id
+
+
+class SqlAlchemyArchive(MessageArchive):
+    def __init__(self, engine: AsyncEngine) -> None:
+        self.engine = engine
+
+    async def save(self, message: object, dest_telegram_id: int | None) -> None:
+        await save_message(self.engine, message, dest_telegram_id=dest_telegram_id)
+
+    async def dest_id_for(self, chat_id: int, telegram_id: int) -> int | None:
+        return await get_dest_telegram_id(self.engine, chat_id, telegram_id)

@@ -1,0 +1,82 @@
+import json
+from datetime import date
+
+from shared.database import analyses
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from summaries.application.ports import SummaryRepository
+from summaries.domain.entities import ChatMessage, Usage
+
+SUMMARY_TYPE = "daily_summary"
+
+
+class SqlAlchemySummaryRepository(SummaryRepository):
+    """Messages from the forwarder's tables; summaries in `analyses`, attached to the comments topic."""
+
+    def __init__(self, engine: AsyncEngine, comments_topic: int) -> None:
+        self.engine = engine
+        self.comments_topic = comments_topic
+
+    async def messages(self, topic: int, start: str, end: str) -> list[ChatMessage]:
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    """
+                    SELECT m.telegram_id, m.date, m.text, m.reply_to_telegram_id,
+                           COALESCE(u.first_name, u.username, '?') AS author,
+                           COALESCE(ru.first_name, ru.username) AS reply_author
+                    FROM messages m
+                    JOIN topics t ON t.id = m.topic_id
+                    LEFT JOIN telegram_users u ON u.id = m.user_id
+                    LEFT JOIN telegram_users ru ON ru.id = m.reply_to_user_id
+                    WHERE t.telegram_topic_id = :topic AND m.date >= :start AND m.date < :end
+                      AND m.text IS NOT NULL AND m.text != ''
+                    ORDER BY m.date
+                    """
+                ),
+                {"topic": topic, "start": start, "end": end},
+            )
+            return [ChatMessage(*r) for r in rows.all()]
+
+    async def people(self, topic: int, start: str, end: str) -> int:
+        async with self.engine.connect() as conn:
+            return await conn.scalar(
+                text(
+                    "SELECT COUNT(DISTINCT m.user_id) FROM messages m JOIN topics t ON t.id = m.topic_id "
+                    "WHERE t.telegram_topic_id = :topic AND m.date >= :start AND m.date < :end"
+                ),
+                {"topic": topic, "start": start, "end": end},
+            )
+
+    async def save(self, day: date, summary: dict, usage: Usage) -> None:
+        async with self.engine.begin() as conn:
+            await conn.run_sync(analyses.create, checkfirst=True)  # a DB copy may predate the table
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO analyses (topic_id, analysis_type, model, input_tokens, output_tokens, result_json)
+                    SELECT id, :type, :model, :inp, :out, :result FROM topics WHERE telegram_topic_id = :topic
+                    """
+                ),
+                {
+                    "type": SUMMARY_TYPE,
+                    "model": usage.model,
+                    "inp": usage.input_tokens,
+                    "out": usage.output_tokens,
+                    "result": json.dumps({"day": day.isoformat(), **summary}, ensure_ascii=False),
+                    "topic": self.comments_topic,
+                },
+            )
+
+    async def summaries(self) -> dict[str, dict]:
+        async with self.engine.begin() as conn:
+            await conn.run_sync(analyses.create, checkfirst=True)
+            rows = await conn.execute(
+                text("SELECT result_json FROM analyses WHERE analysis_type = :type ORDER BY id"), {"type": SUMMARY_TYPE}
+            )
+            latest = {}  # later rows of the same day win
+            for (raw,) in rows.all():
+                r = json.loads(raw)
+                latest[r.pop("day")] = r
+            return latest

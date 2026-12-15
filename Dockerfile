@@ -24,7 +24,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 RUN DJANGO_SECRET_KEY=build python manage.py collectstatic --noinput -v0
 
-CMD ["python", "listener.py"]
+CMD ["python", "-m", "forwarding.interface.listener"]
 
 
 # The summary worker also needs Claude Code (`claude -p`), about 300 MB, so only its image carries it.
