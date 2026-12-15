@@ -31,6 +31,13 @@ def to_markdown(day: date, r: dict) -> str:
         f"- {o['hora']} **{o['ticker']}** {o['accion']}: {o['detalle']}. Chat: {o['reaccion']}"
         for o in r["operaciones"]
     ] or ["- Ninguna"]
+    out += ["", "## Cómo actuar"]
+    out += [
+        f"- [{a['estrategia']}] **{a['ticker']}** {a['accion']} {a['niveles']}: {a['motivo']} "
+        f"({', '.join(a['fuentes'])}; consenso {a['consenso']})"
+        for a in r.get("acciones", [])
+    ] or ["- Nada claro"]
+    out += [f"- Conexión ({', '.join(c['temas'])}): {c['resumen']}" for c in r.get("conexiones", [])]
     out += ["", "## Temas"] + [f"- **{t['tema']}** ({t['sentimiento']}): {t['resumen']}" for t in r["temas"]]
     if d := r["destacado"]:
         out += ["", f"## {d['titulo']}"]

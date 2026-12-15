@@ -5,7 +5,16 @@ from summaries.application.ports import SummaryModel, SummaryRepository
 from summaries.domain.entities import ChatMessage, Topic, Topics, Usage
 
 TOPICS = Topics((Topic(1, "Canal del analista", "posts"), Topic(2, "Comentarios", "chat")), ZoneInfo("Europe/Madrid"))
-SUMMARY = {"animo": "mixto", "titular": "t", "entradilla": "e", "operaciones": [], "temas": [], "destacado": None}
+SUMMARY = {
+    "animo": "mixto",
+    "titular": "t",
+    "entradilla": "e",
+    "operaciones": [],
+    "acciones": [],
+    "conexiones": [],
+    "temas": [],
+    "destacado": None,
+}
 
 
 def chat(id: int, date: str, text: str, author: str = "Ana", reply_to: int = 2, reply_author: str | None = None):
