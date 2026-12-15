@@ -1,18 +1,21 @@
-"""Build a compact daily digest of a feed topic and its comment topic.
+"""Summarize one day of the feed topic and its comment topic with Claude.
 
 Usage:
-    uv run python app/summarize.py --day 2026-12-14 --dry-run
+    uv run python app/summarize.py --day 2026-12-14 --dry-run   # digest only, no API call
+    uv run python app/summarize.py --day 2026-12-14             # summarize and store in `analyses`
 """
 
 import argparse
 import asyncio
+import json
 import os
 import re
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from db import _DEFAULT_URL
+import anthropic
+from db import _DEFAULT_URL, _analyses
 from dotenv import load_dotenv
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -23,6 +26,7 @@ load_dotenv()
 FEED_TOPIC = int(os.environ["SUMMARY_FEED_TOPIC"])  # the analyst's posts
 COMMENTS_TOPIC = int(os.environ["SUMMARY_COMMENTS_TOPIC"])  # the members' comments
 TZ = ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid"))
+MODEL = os.getenv("SUMMARY_MODEL", "claude-opus-5-5")
 
 MIN_CHARS = 80  # comments this long are kept even without a ticker or replies
 MIN_REPLIES = 2
@@ -114,17 +118,120 @@ async def build_digest(engine, day: date) -> tuple[str, dict]:
     return digest, stats
 
 
+SYSTEM = """Eres un analista que resume un día de un grupo de Telegram de inversión en bolsa.
+Recibes los mensajes del canal del analista (publica alertas de compra y venta)
+y una selección de los comentarios de los miembros. Resume en español, sin inventar datos:
+cita solo precios, niveles y tickers que aparezcan en los mensajes. Sé breve."""
+
+_SENTIMENT = {"type": "string", "enum": ["positivo", "negativo", "mixto", "neutral"]}
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "resumen": {"type": "array", "items": {"type": "string"}, "description": "3-6 puntos clave del día"},
+        "operaciones_analista": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "hora": {"type": "string"},
+                    "ticker": {"type": "string"},
+                    "accion": {"type": "string", "enum": ["compra", "venta", "aviso", "opinion"]},
+                    "detalle": {"type": "string", "description": "precio, nivel, motivo"},
+                    "reaccion_comentarios": {"type": "string"},
+                },
+                "required": ["hora", "ticker", "accion", "detalle", "reaccion_comentarios"],
+                "additionalProperties": False,
+            },
+        },
+        "temas": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"tema": {"type": "string"}, "resumen": {"type": "string"}, "sentimiento": _SENTIMENT},
+                "required": ["tema", "resumen", "sentimiento"],
+                "additionalProperties": False,
+            },
+        },
+        "animo_general": _SENTIMENT,
+        "animo_detalle": {"type": "string"},
+    },
+    "required": ["resumen", "operaciones_analista", "temas", "animo_general", "animo_detalle"],
+    "additionalProperties": False,
+}
+
+
+async def summarize(digest: str) -> tuple[dict, object]:
+    client = anthropic.AsyncAnthropic()
+    response = await client.beta.messages.create(
+        model=MODEL,
+        max_tokens=16000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",  # rerun on a fallback model if the request is declined
+        system=SYSTEM,
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
+        messages=[{"role": "user", "content": digest}],
+    )
+    if response.stop_reason in ("refusal", "max_tokens"):
+        raise SystemExit(f"No summary: stop_reason={response.stop_reason} {response.stop_details or ''}")
+    result = json.loads(next(b.text for b in response.content if b.type == "text"))
+    return result, response
+
+
+async def store(engine, day: date, result: dict, response) -> None:
+    async with engine.begin() as conn:
+        await conn.run_sync(_analyses.create, checkfirst=True)  # a DB copy may predate the table
+        await conn.execute(
+            text(
+                """
+                INSERT INTO analyses (topic_id, analysis_type, model, input_tokens, output_tokens, result_json)
+                SELECT id, 'daily_summary', :model, :inp, :out, :result FROM topics WHERE telegram_topic_id = :topic
+                """
+            ),
+            {
+                "model": response.model,
+                "inp": response.usage.input_tokens,
+                "out": response.usage.output_tokens,
+                "result": json.dumps({"day": day.isoformat(), **result}, ensure_ascii=False),
+                "topic": COMMENTS_TOPIC,
+            },
+        )
+
+
+def to_markdown(day: date, r: dict) -> str:
+    out = [f"# Resumen {day.isoformat()}", "", *[f"- {x}" for x in r["resumen"]], "", "## Operaciones del analista"]
+    out += [
+        f"- {o['hora']} **{o['ticker']}** {o['accion']}: {o['detalle']}. Comentarios: {o['reaccion_comentarios']}"
+        for o in r["operaciones_analista"]
+    ] or ["- Ninguna"]
+    out += ["", "## Temas"] + [f"- **{t['tema']}** ({t['sentimiento']}): {t['resumen']}" for t in r["temas"]]
+    out += ["", f"## Ánimo: {r['animo_general']}", r["animo_detalle"]]
+    return "\n".join(out)
+
+
 async def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--day", type=date.fromisoformat, default=datetime.now(TZ).date() - timedelta(days=1))
     p.add_argument("--dry-run", action="store_true", help="print the digest and its size, call no API")
+    p.add_argument("--no-store", action="store_true", help="do not save the result in `analyses`")
     args = p.parse_args()
 
     engine = create_async_engine(os.getenv("DATABASE_URL") or _DEFAULT_URL)
-    digest, stats = await build_digest(engine, args.day)
-    await engine.dispose()
-    print(digest)
-    print(f"-- {stats}, {len(digest)} chars")
+    try:
+        digest, stats = await build_digest(engine, args.day)
+        if args.dry_run:
+            print(digest)
+            print(f"-- {stats}, {len(digest)} chars")
+            return
+        if not stats["feed_msgs"] and not stats["comment_msgs"]:
+            raise SystemExit(f"No messages on {args.day}")
+        result, response = await summarize(digest)
+        if not args.no_store:
+            await store(engine, args.day, result, response)
+        print(to_markdown(args.day, result))
+        u = response.usage
+        print(f"\n-- {response.model}: {u.input_tokens} input / {u.output_tokens} output tokens")
+    finally:
+        await engine.dispose()
 
 
 if __name__ == "__main__":

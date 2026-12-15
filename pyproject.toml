@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "aiosqlite>=0.21.0",
+    "anthropic>=2.21.0",
     "dotenv>=0.9.9",
     "kurigram>=2.2.23",
     "redis>=5.0.0",
