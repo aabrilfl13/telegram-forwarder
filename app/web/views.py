@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+from datetime import date
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from quotes.domain.entities import Currency
@@ -13,15 +14,20 @@ _TICKER = re.compile(r"[A-Z0-9.]{1,10}")
 log = logging.getLogger(__name__)
 
 
-async def _report(days: int) -> dict | None:
+async def _report(days: int, pick: date | None) -> dict | None:
     async with daily_summaries() as service:
-        return await service.report(days)
+        return await service.report(days, pick)
 
 
 def report(request: HttpRequest) -> HttpResponse:
+    """The last `?dias=` days (default 3, at most 60), plus the day in `?dia=YYYY-MM-DD` if it has a summary."""
     dias = request.GET.get("dias", "")
-    days = min(int(dias), 60) if dias.isdigit() and int(dias) else 7
-    data = asyncio.run(_report(days))
+    days = min(int(dias), 60) if dias.isdigit() and int(dias) else 3
+    try:
+        pick = date.fromisoformat(request.GET.get("dia", ""))
+    except ValueError:
+        pick = None
+    data = asyncio.run(_report(days, pick))
     if data is None:
         return HttpResponse("Todavía no hay resúmenes diarios guardados.", content_type="text/plain; charset=utf-8")
     return HttpResponse(render_page(data))

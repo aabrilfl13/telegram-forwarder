@@ -5,7 +5,7 @@ from summaries.application.ports import SummaryModel, SummaryRepository
 from summaries.domain.digest import build_digest, utc_bounds
 from summaries.domain.entities import ChatMessage, Topics, Usage
 from summaries.domain.errors import NoMessages, NoSummary
-from summaries.domain.report import day_report
+from summaries.domain.report import day_entry, day_report
 
 logger = logging.getLogger("summaries")
 
@@ -49,10 +49,14 @@ class DailySummaries:
                 errors.append(f"{model.name}: {e}")
         raise NoSummary("No summary. " + "; ".join(errors))
 
-    async def report(self, days: int) -> dict | None:
-        """The last `days` stored summaries, newest first, with each day's counts and messages; None if none."""
+    async def report(self, days: int, pick: date | None = None) -> dict | None:
+        """The last `days` stored summaries and `pick` if stored, newest first, with each day's counts and messages,
+        plus a short entry for every stored day under "all"; None if none."""
         stored = await self.repo.summaries()
-        picked = sorted(stored, reverse=True)[:days]
+        every = sorted(stored, reverse=True)
+        picked = every[:days]
+        if pick and pick.isoformat() in stored and pick.isoformat() not in picked:
+            picked = sorted([*picked, pick.isoformat()], reverse=True)
         if not picked:
             return None
         out = []
@@ -60,4 +64,4 @@ class DailySummaries:
             day = date.fromisoformat(d)
             people = await self.repo.people(self.topics.chats, *utc_bounds(day, self.topics.tz))
             out.append(day_report(day, stored[d], self.topics, await self._day(day), people))
-        return {"days": out}
+        return {"days": out, "all": [day_entry(date.fromisoformat(d), stored[d]) for d in every]}

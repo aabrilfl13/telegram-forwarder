@@ -36,6 +36,19 @@ def _hours(rows: list[ChatMessage], tz: ZoneInfo) -> list[int]:
     return [by_hour[h] for h in range(24)]
 
 
+def _dates(day: date) -> dict:
+    return {
+        "day": day.isoformat(),
+        "short": f"{day.day} {_MONTHS[day.month - 1][:3]}",
+        "label": f"{_WEEKDAYS[day.weekday()]} {day.day} de {_MONTHS[day.month - 1]} de {day.year}",
+    }
+
+
+def day_entry(day: date, summary: dict) -> dict:
+    """One line of the list of every stored day: its dates, mood and headline."""
+    return {**_dates(day), "animo": summary.get("animo", ""), "titular": summary.get("titular", "")}
+
+
 def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[ChatMessage]], people: int) -> dict:
     """Summary, counts, top tickers and every message of the day, in the shape the page's script reads."""
     msgs, feed, comments = [], [], []
@@ -58,9 +71,7 @@ def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[Ch
     ticks = [[t, n] for t, n in Counter(counts).most_common(TOP_TICKERS) if n]
     shown = {t for t, _ in ticks} | {o["ticker"] for o in summary["operaciones"]}
     return {
-        "day": day.isoformat(),
-        "short": f"{day.day} {_MONTHS[day.month - 1][:3]}",
-        "label": f"{_WEEKDAYS[day.weekday()]} {day.day} de {_MONTHS[day.month - 1]} de {day.year}",
+        **_dates(day),
         "s": summary,
         "k": {"feed": len(feed), "comments": len(comments), "people": people},
         "com": _hours(comments, topics.tz),
