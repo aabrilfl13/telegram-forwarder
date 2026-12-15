@@ -300,8 +300,8 @@ _WEEKDAYS = "lunes martes miércoles jueves viernes sábado domingo".split()
 _MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 
 
-async def write_report(engine, days: int) -> Path:
-    """Render the last `days` stored summaries, newest first, into one HTML page with a day switcher."""
+async def render_report(engine, days: int) -> str | None:
+    """The last `days` stored summaries, newest first, as one HTML page with a day switcher; None if none."""
     async with engine.connect() as conn:
         await conn.run_sync(_analyses.create, checkfirst=True)
         rows = (
@@ -315,12 +315,30 @@ async def write_report(engine, days: int) -> Path:
         latest[r.pop("day")] = r
     picked = sorted(latest, reverse=True)[:days]
     if not picked:
-        raise SystemExit("No stored daily summaries yet")
+        return None
     data = {"days": [await day_data(engine, date.fromisoformat(d), latest[d]) for d in picked]}
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")  # keep the <script> block closed
+    return TEMPLATE.read_text().replace("/*DATA*/", payload)
+
+
+async def write_report(engine, days: int) -> Path:
+    html = await render_report(engine, days)
+    if html is None:
+        raise SystemExit("No stored daily summaries yet")
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(TEMPLATE.read_text().replace("/*DATA*/", payload))
+    REPORT_PATH.write_text(html)
     return REPORT_PATH
+
+
+async def summarize_day(engine, day: date, save: bool = True) -> tuple[dict, object]:
+    """Build the day's digest, summarize it and, if `save`, store it in `analyses`."""
+    digest, stats = await build_digest(engine, day)
+    if not stats["feed_msgs"] and not stats["comment_msgs"]:
+        raise SystemExit(f"No messages on {day}")
+    result, response = await summarize(digest)
+    if save:
+        await store(engine, day, result, response)
+    return result, response
 
 
 async def main() -> None:
@@ -337,16 +355,12 @@ async def main() -> None:
         if args.report:
             print(await write_report(engine, args.days))
             return
-        digest, stats = await build_digest(engine, args.day)
         if args.dry_run:
+            digest, stats = await build_digest(engine, args.day)
             print(digest)
             print(f"-- {stats}, {len(digest)} chars")
             return
-        if not stats["feed_msgs"] and not stats["comment_msgs"]:
-            raise SystemExit(f"No messages on {args.day}")
-        result, response = await summarize(digest)
-        if not args.no_store:
-            await store(engine, args.day, result, response)
+        result, response = await summarize_day(engine, args.day, save=not args.no_store)
         print(to_markdown(args.day, result))
         u = response.usage
         print(f"\n-- {response.model}: {u.input_tokens} input / {u.output_tokens} output tokens")
