@@ -678,6 +678,18 @@
       .dnav .chip {
         flex: none;
       }
+      .cur {
+        display: flex;
+        flex: none;
+        margin-left: 6px;
+      }
+      .cur .chip {
+        min-width: 44px;
+        font-size: 16px;
+      }
+      .cur .chip + .chip {
+        border-left: 0;
+      }
       .dlist {
         display: flex;
         gap: 6px;
@@ -885,6 +897,10 @@
         <div class="dnav">
           <div id="days" class="dlist"></div>
           <button type="button" class="chip" id="alldays" hidden>Todos los días</button>
+          <div class="cur" id="cur" role="group" aria-label="Moneda de los valores">
+            <button type="button" class="chip" data-c="EUR" aria-label="Euros" title="Euros">€</button
+            ><button type="button" class="chip" data-c="USD" aria-label="Dólares" title="Dólares">$</button>
+          </div>
         </div>
       </nav>
 
@@ -964,10 +980,6 @@
 
       <section aria-labelledby="gr" style="margin-top: 40px">
         <h2 id="gr">Gráficas</h2>
-        <div class="chips" id="cur" role="group" aria-label="Moneda">
-          <button type="button" class="chip" data-c="EUR">Euros</button
-          ><button type="button" class="chip" data-c="USD">Dólares</button>
-        </div>
         <div class="charts" id="charts"></div>
         <p class="src">
           Última sesión de los valores del día, actualizada cada minuto. Pulsa un valor para ampliar la gráfica. Los
@@ -1307,7 +1319,13 @@
             g.close();
         });
 
-        let cur = localStorage.getItem("cur") == "USD" ? "USD" : "EUR",
+        // Storage can throw (private mode, blocked cookies); then the choice lasts only this visit.
+        const store = (k, v) => {
+          try {
+            return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v);
+          } catch {}
+        };
+        let cur = store("cur") == "USD" ? "USD" : "EUR",
           qt = null;
         const qcache = {};
         const pct = new Intl.NumberFormat("es-ES", {
@@ -1373,7 +1391,6 @@
           ].filter(ok);
         }
         function drawCharts() {
-          document.querySelectorAll("#cur .chip").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c == cur));
           const ts = chartTickers();
           $("charts").closest("section").hidden = !ts.length;
           $("charts").innerHTML = ts
@@ -1440,9 +1457,14 @@
           const c = e.target.closest("[data-c]");
           if (!c) return;
           cur = c.dataset.c;
-          localStorage.setItem("cur", cur);
+          store("cur", cur);
+          showCur();
           drawCharts();
+          if ($("qd").open) drawModal();
         });
+        const showCur = () =>
+          document.querySelectorAll("#cur .chip").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c == cur));
+        showCur();
         $("qclose").addEventListener("click", () => $("qd").close());
         $("qd").addEventListener("click", (e) => {
           const g = $("qd"),
