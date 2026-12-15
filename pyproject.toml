@@ -6,7 +6,6 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "aiosqlite>=0.21.0",
-    "anthropic>=2.21.0",
     "django>=6.1.4",
     "dotenv>=0.9.9",
     "gunicorn>=27.0.1",

@@ -16,7 +16,6 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import anthropic
 from db import _DEFAULT_URL, _analyses
 from dotenv import load_dotenv
 from sqlalchemy import text
@@ -28,7 +27,7 @@ load_dotenv()
 FEED_TOPIC = int(os.environ["SUMMARY_FEED_TOPIC"])  # the analyst's posts
 COMMENTS_TOPIC = int(os.environ["SUMMARY_COMMENTS_TOPIC"])  # the members' comments
 TZ = ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid"))
-MODEL = os.getenv("SUMMARY_MODEL", "claude-opus-5-5")
+CLAUDE_MODEL = os.getenv("SUMMARY_MODEL", "sonnet")  # a Claude Code alias or full model name
 
 REPORT_PATH = Path(os.getenv("REPORT_PATH", "app/data/reports/informe.html"))
 TEMPLATE = Path(__file__).parent / "templates" / "report.html"
@@ -174,24 +173,51 @@ SCHEMA = _obj(
 )
 
 
-async def summarize(digest: str) -> tuple[dict, object]:
-    client = anthropic.AsyncAnthropic()
-    response = await client.beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",  # rerun on a fallback model if the request is declined
-        system=SYSTEM,
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
-        messages=[{"role": "user", "content": digest}],
+async def summarize(digest: str) -> tuple[dict, dict]:
+    """Summarize with Claude Code (`claude -p`), which signs in with the Claude subscription.
+
+    Auth: `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. An `ANTHROPIC_API_KEY`, if set, wins over it.
+    Returns the summary and `{model, input_tokens, output_tokens}`.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        "claude",
+        "-p",
+        "Resume el día de este digest.",
+        "--output-format",
+        "json",
+        "--json-schema",
+        json.dumps(SCHEMA),
+        "--system-prompt",
+        SYSTEM,
+        "--model",
+        CLAUDE_MODEL,
+        "--tools",
+        "",
+        "--no-session-persistence",
+        "--strict-mcp-config",  # no MCP servers from the user's settings
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
-    if response.stop_reason in ("refusal", "max_tokens"):
-        raise SystemExit(f"No summary: stop_reason={response.stop_reason} {response.stop_details or ''}")
-    result = json.loads(next(b.text for b in response.content if b.type == "text"))
-    return result, response
+    stdout, stderr = await asyncio.wait_for(proc.communicate(digest.encode()), timeout=600)
+    try:
+        out = json.loads(stdout)
+    except json.JSONDecodeError:
+        out = {}
+    if proc.returncode or out.get("is_error") or "structured_output" not in out:  # e.g. declined or limit hit
+        raise RuntimeError(f"claude -p failed ({proc.returncode}): {out.get('result') or stderr.decode()[-500:]}")
+    usage = out.get("usage", {})
+    meta = {
+        "model": next(iter(out.get("modelUsage", {})), CLAUDE_MODEL),
+        "input_tokens": usage.get("input_tokens", 0)
+        + usage.get("cache_read_input_tokens", 0)
+        + usage.get("cache_creation_input_tokens", 0),
+        "output_tokens": usage.get("output_tokens", 0),
+    }
+    return out["structured_output"], meta
 
 
-async def store(engine, day: date, result: dict, response) -> None:
+async def store(engine, day: date, result: dict, meta: dict) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(_analyses.create, checkfirst=True)  # a DB copy may predate the table
         await conn.execute(
@@ -202,9 +228,9 @@ async def store(engine, day: date, result: dict, response) -> None:
                 """
             ),
             {
-                "model": response.model,
-                "inp": response.usage.input_tokens,
-                "out": response.usage.output_tokens,
+                "model": meta["model"],
+                "inp": meta["input_tokens"],
+                "out": meta["output_tokens"],
                 "result": json.dumps({"day": day.isoformat(), **result}, ensure_ascii=False),
                 "topic": COMMENTS_TOPIC,
             },
@@ -330,15 +356,15 @@ async def write_report(engine, days: int) -> Path:
     return REPORT_PATH
 
 
-async def summarize_day(engine, day: date, save: bool = True) -> tuple[dict, object]:
+async def summarize_day(engine, day: date, save: bool = True) -> tuple[dict, dict]:
     """Build the day's digest, summarize it and, if `save`, store it in `analyses`."""
     digest, stats = await build_digest(engine, day)
     if not stats["feed_msgs"] and not stats["comment_msgs"]:
         raise SystemExit(f"No messages on {day}")
-    result, response = await summarize(digest)
+    result, meta = await summarize(digest)
     if save:
-        await store(engine, day, result, response)
-    return result, response
+        await store(engine, day, result, meta)
+    return result, meta
 
 
 async def main() -> None:
@@ -360,10 +386,9 @@ async def main() -> None:
             print(digest)
             print(f"-- {stats}, {len(digest)} chars")
             return
-        result, response = await summarize_day(engine, args.day, save=not args.no_store)
+        result, meta = await summarize_day(engine, args.day, save=not args.no_store)
         print(to_markdown(args.day, result))
-        u = response.usage
-        print(f"\n-- {response.model}: {u.input_tokens} input / {u.output_tokens} output tokens")
+        print(f"\n-- {meta['model']}: {meta['input_tokens']} input / {meta['output_tokens']} output tokens")
         if not args.no_store:
             print(await write_report(engine, args.days))
     finally:

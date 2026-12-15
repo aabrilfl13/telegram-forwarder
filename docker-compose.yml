@@ -32,6 +32,9 @@ services:
 
   worker:
     <<: *app
+    build:
+      context: .
+      target: worker
     command: rq worker --url redis://redis:6379 summaries
 
   scheduler:
