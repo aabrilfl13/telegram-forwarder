@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 
 from quotes.application.ports import QuoteSource
 from quotes.domain.entities import Currency, Series
+from quotes.domain.errors import SourceUnavailable
 
 
 class Quotes:
@@ -18,7 +19,12 @@ class Quotes:
         hit = self._cache.get(key)
         if hit and hit[0] > self.clock():
             return hit[1]
-        value = await load()
+        try:
+            value = await load()
+        except SourceUnavailable:
+            if hit:  # an old price beats an error while the source is down or out of credits
+                return hit[1]
+            raise
         self._cache[key] = (self.clock() + self.ttl, value)
         return value
 

@@ -80,3 +80,19 @@ def test_twelve_data_errors_map_to_domain_errors(monkeypatch):
         asyncio.run(source.intraday("ORCL"))
     answer({"symbol": "USD/EUR", "rate": 0.92, "timestamp": 1797258600})
     assert asyncio.run(source.rate("USD", "EUR")) == 0.92
+
+
+def test_chart_serves_the_expired_price_when_the_source_fails():
+    now = [0.0]
+    source = FakeSource()
+    service = Quotes(source, ttl=60, clock=lambda: now[0])
+    assert asyncio.run(service.chart("ORCL", Currency.USD)).last == 110.0
+
+    async def down(ticker: str) -> Series:
+        raise SourceUnavailable("HTTP 429")
+
+    source.intraday = down
+    now[0] = 61
+    assert asyncio.run(service.chart("ORCL", Currency.USD)).last == 110.0
+    with pytest.raises(SourceUnavailable):
+        asyncio.run(service.chart("MU", Currency.USD))
