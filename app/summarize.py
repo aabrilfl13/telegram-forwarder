@@ -11,6 +11,8 @@ import asyncio
 import json
 import os
 import re
+import shutil
+import urllib.request
 from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -27,7 +29,10 @@ load_dotenv()
 FEED_TOPIC = int(os.environ["SUMMARY_FEED_TOPIC"])  # the analyst's posts
 COMMENTS_TOPIC = int(os.environ["SUMMARY_COMMENTS_TOPIC"])  # the members' comments
 TZ = ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid"))
+PROVIDER = os.getenv("SUMMARY_PROVIDER", "claude")  # tried first; the other one is the fallback
 CLAUDE_MODEL = os.getenv("SUMMARY_MODEL", "sonnet")  # a Claude Code alias or full model name
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3-super-120b-a12b")
+NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
 
 REPORT_PATH = Path(os.getenv("REPORT_PATH", "app/data/reports/informe.html"))
 TEMPLATE = Path(__file__).parent / "templates" / "report.html"
@@ -173,11 +178,10 @@ SCHEMA = _obj(
 )
 
 
-async def summarize(digest: str) -> tuple[dict, dict]:
-    """Summarize with Claude Code (`claude -p`), which signs in with the Claude subscription.
+async def _claude(digest: str) -> tuple[dict, dict]:
+    """Claude Code (`claude -p`), signed in with the Claude subscription.
 
     Auth: `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token`. An `ANTHROPIC_API_KEY`, if set, wins over it.
-    Returns the summary and `{model, input_tokens, output_tokens}`.
     """
     proc = await asyncio.create_subprocess_exec(
         "claude",
@@ -215,6 +219,62 @@ async def summarize(digest: str) -> tuple[dict, dict]:
         "output_tokens": usage.get("output_tokens", 0),
     }
     return out["structured_output"], meta
+
+
+def _nvidia_request(digest: str) -> dict:
+    body = {
+        "model": NVIDIA_MODEL,
+        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": digest}],
+        "temperature": 0.2,
+        "max_tokens": 8000,
+        "response_format": {"type": "json_schema", "json_schema": {"name": "resumen", "schema": SCHEMA}},
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    req = urllib.request.Request(
+        f"{NVIDIA_BASE_URL}/chat/completions",
+        data=json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {os.environ['NVIDIA_API_KEY']}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return json.load(r)
+
+
+async def _nvidia(digest: str) -> tuple[dict, dict]:
+    """Nemotron on NVIDIA's API (free tier, `NVIDIA_API_KEY` from build.nvidia.com)."""
+    out = await asyncio.to_thread(_nvidia_request, digest)
+    content = re.sub(r"<think>.*?(</think>|$)", "", out["choices"][0]["message"]["content"] or "", flags=re.S)
+    result = json.loads(content[content.find("{") : content.rfind("}") + 1])  # tolerate text around the JSON
+    missing = set(SCHEMA["required"]) - set(result)
+    if missing:
+        raise RuntimeError(f"Nemotron answer misses {sorted(missing)}")
+    usage = out.get("usage", {})
+    meta = {
+        "model": out.get("model", NVIDIA_MODEL),
+        "input_tokens": usage.get("prompt_tokens", 0),
+        "output_tokens": usage.get("completion_tokens", 0),
+    }
+    return result, meta
+
+
+_PROVIDERS = {
+    "claude": (_claude, lambda: shutil.which("claude")),
+    "nvidia": (_nvidia, lambda: os.getenv("NVIDIA_API_KEY")),
+}
+
+
+async def summarize(digest: str) -> tuple[dict, dict]:
+    """Summary and `{model, input_tokens, output_tokens}`, from `SUMMARY_PROVIDER` or else the other provider."""
+    errors = []
+    for name in sorted(_PROVIDERS, key=lambda n: n != PROVIDER):
+        call, configured = _PROVIDERS[name]
+        if not configured():
+            errors.append(f"{name}: not configured")
+            continue
+        try:
+            return await call(digest)
+        except Exception as e:  # any failure moves on to the fallback
+            errors.append(f"{name}: {e}")
+    raise RuntimeError("No summary. " + "; ".join(errors))
 
 
 async def store(engine, day: date, result: dict, meta: dict) -> None:
