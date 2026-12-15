@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
 
@@ -49,6 +49,11 @@ class Topics:
 
     items: tuple[Topic, ...]
     tz: ZoneInfo
+
+    def named(self, names: dict[int, str]) -> "Topics":
+        """The same topics with their current titles from `names`; else the configured name, else the id."""
+        items = tuple(replace(t, name=names.get(t.id) or t.name or f"Tema {t.id}") for t in self.items)
+        return replace(self, items=items)
 
     @property
     def chats(self) -> list[int]:

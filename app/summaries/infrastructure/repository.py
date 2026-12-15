@@ -49,6 +49,17 @@ class SqlAlchemySummaryRepository(SummaryRepository):
                 {"topics": topics, "start": start, "end": end},
             )
 
+    async def topic_names(self, topics: list[int]) -> dict[int, str]:
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT telegram_topic_id, MAX(name) FROM topics "
+                    "WHERE telegram_topic_id IN :topics AND name IS NOT NULL GROUP BY telegram_topic_id"
+                ).bindparams(bindparam("topics", expanding=True)),
+                {"topics": topics},
+            )
+            return dict(rows.all())
+
     async def save(self, day: date, summary: dict, usage: Usage) -> None:
         async with self.engine.begin() as conn:
             await conn.run_sync(analyses.create, checkfirst=True)  # a DB copy may predate the table

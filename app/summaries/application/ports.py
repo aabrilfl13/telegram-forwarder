@@ -29,6 +29,10 @@ class SummaryRepository(ABC):
         """How many different users wrote in any of these topics between two UTC times."""
 
     @abstractmethod
+    async def topic_names(self, topics: list[int]) -> dict[int, str]:
+        """The stored title of each topic that has one."""
+
+    @abstractmethod
     async def save(self, day: date, summary: dict, usage: Usage) -> None: ...
 
     @abstractmethod
