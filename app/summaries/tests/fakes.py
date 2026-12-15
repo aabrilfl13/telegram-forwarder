@@ -32,6 +32,9 @@ class FakeRepo(SummaryRepository):
     async def people(self, topics: list[int], start: str, end: str) -> int:
         return len({m.author for t in topics for m in await self.messages(t, start, end)})
 
+    async def topic_names(self, topics: list[int]) -> dict[int, str]:
+        return {}
+
     async def save(self, day: date, summary: dict, usage: Usage) -> None:
         self.saved[day.isoformat()] = summary
 

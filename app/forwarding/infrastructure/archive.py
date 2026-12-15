@@ -174,7 +174,8 @@ async def save_message(engine: AsyncEngine, message, dest_telegram_id: int | Non
 
     async with engine.begin() as conn:
         await _upsert_chat(engine, conn, message.chat)
-        topic_row_id = await _upsert_topic(engine, conn, message.chat.id, message.message_thread_id or 1)
+        topic_name = getattr(getattr(message, "topic", None), "title", None)  # keeps up with renames
+        topic_row_id = await _upsert_topic(engine, conn, message.chat.id, message.message_thread_id or 1, topic_name)
         telegram_user_row_id = await _upsert_telegram_user(engine, conn, message.from_user)
 
         reply_msg = getattr(message, "reply_to_message", None)

@@ -27,3 +27,10 @@ def test_rejects_unknown_kind(tmp_path: Path):
     f.write_text('{"summary_topics": [{"topic": 1, "name": "A", "kind": "feed"}]}')
     with pytest.raises(ValueError, match="kind"):
         topics_from_env(f)
+
+
+def test_stored_titles_win_over_configured_names(tmp_path: Path):
+    f = tmp_path / "t.jsonc"
+    f.write_text('{"summary_topics": [{"topic": 1, "name": "Old"}, {"topic": 2, "name": "Kept"}, {"topic": 3}]}')
+    topics = topics_from_env(f).named({1: "Renamed"})
+    assert [t.name for t in topics.items] == ["Renamed", "Kept", "Tema 3"]

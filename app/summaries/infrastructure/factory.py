@@ -26,7 +26,7 @@ def topics_from_env(path: Path = TOPICS_FILE) -> Topics:
     """The topics in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC` env vars."""
     if path.exists():
         items = tuple(
-            Topic(int(e["topic"]), e["name"], e.get("kind", "chat"), e.get("strategy", ""))
+            Topic(int(e["topic"]), e.get("name", ""), e.get("kind", "chat"), e.get("strategy", ""))
             for e in read_jsonc(path)["summary_topics"]
         )
         if not items:
@@ -60,6 +60,8 @@ async def daily_summaries() -> AsyncIterator[DailySummaries]:
     topics = topics_from_env()
     try:
         anchor = (topics.chats or [topics.items[0].id])[0]  # the topic `analyses` rows hang from
-        yield DailySummaries(SqlAlchemySummaryRepository(engine, anchor), models_from_env(), topics)
+        repo = SqlAlchemySummaryRepository(engine, anchor)
+        topics = topics.named(await repo.topic_names([t.id for t in topics.items]))
+        yield DailySummaries(repo, models_from_env(), topics)
     finally:
         await engine.dispose()
