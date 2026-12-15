@@ -68,7 +68,6 @@ TEMPLATES = [
     }
 ]
 WSGI_APPLICATION = "web.wsgi.application"
-LOGIN_URL = "admin:login"
 
 LANGUAGE_CODE = "es"
 TIME_ZONE = os.getenv("SUMMARY_TZ", "Europe/Madrid")

@@ -2,7 +2,6 @@ import asyncio
 import logging
 import re
 
-from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from quotes.domain.entities import Currency
 from quotes.domain.errors import SourceUnavailable, UnknownTicker
@@ -19,7 +18,6 @@ async def _report(days: int) -> dict | None:
         return await service.report(days)
 
 
-@login_required
 def report(request: HttpRequest) -> HttpResponse:
     dias = request.GET.get("dias", "")
     days = min(int(dias), 60) if dias.isdigit() and int(dias) else 7
@@ -29,7 +27,6 @@ def report(request: HttpRequest) -> HttpResponse:
     return HttpResponse(render_page(data))
 
 
-@login_required
 def prices(request: HttpRequest, ticker: str) -> JsonResponse:
     """The latest session of `ticker` in `?moneda=EUR|USD` (default EUR), for the report's charts."""
     ticker = ticker.upper()
