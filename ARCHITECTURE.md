@@ -10,6 +10,7 @@ app/
   shared/            what every feature uses: the DB schema and engine (`database.py`), logging
   forwarding/        mirror the source chat into the destination chat and archive every message
   summaries/         daily summaries of a feed topic and its comment topic, and the HTML report
+  quotes/            stock prices in EUR or USD for the report's charts (`QuoteSource` port, Yahoo Finance adapter)
   web/               Django: the report page and a read-only admin over the archive
   <feature>/
     domain/          entities, rules and errors. Plain Python
