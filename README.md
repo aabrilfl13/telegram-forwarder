@@ -10,7 +10,8 @@ Needs [uv](https://docs.astral.sh/uv/). From the repo root:
 
 ```bash
 uv sync
-cp example.env .env   # set at least DJANGO_SECRET_KEY, SUMMARY_FEED_TOPIC and SUMMARY_COMMENTS_TOPIC
+cp example.env .env   # set at least DJANGO_SECRET_KEY
+cp example.summary_topics.jsonc app/data/summary_topics.jsonc   # the topics to summarize and their strategies
 ```
 
 Without `DATABASE_URL` everything uses SQLite at `app/data/messages.db`. To work with real data, copy the database
