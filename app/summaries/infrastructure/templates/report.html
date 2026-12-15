@@ -96,14 +96,14 @@ mark{background:light-dark(#ffd9df,#5a1520);color:inherit;padding:0 1px}
 #more{margin-top:12px;border:2px solid var(--ink);background:none;border-radius:3px;padding:8px 16px;min-height:44px;font-weight:600}
 .open{margin-top:20px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:3px;padding:10px 18px;min-height:44px;font-weight:600}
 .open:hover{background:var(--red);border-color:var(--red);color:#fff}
-.open:focus-visible,#close:focus-visible,#hrchip:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.open:focus-visible,#close:focus-visible,#qclose:focus-visible,#hrchip:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 dialog{width:min(980px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));max-width:none;max-height:none;padding:20px clamp(16px,3vw,32px) 0;border:0;border-top:8px solid var(--ink);background:var(--bg);color:var(--ink);flex-direction:column}
 dialog[open]{display:flex}
 dialog::backdrop{background:rgb(0 0 0/.6)}
 .dhead{display:flex;justify-content:space-between;align-items:start;gap:16px}
 .dhead h2{border:0;padding:0;font-size:clamp(22px,3vw,30px)}
-#close{border:2px solid var(--ink);background:none;border-radius:3px;padding:6px 14px;min-height:44px;font-weight:600;flex:none}
-#close:hover{background:var(--ink);color:var(--bg)}
+#close,#qclose{border:2px solid var(--ink);background:none;border-radius:3px;padding:6px 14px;min-height:44px;font-weight:600;flex:none}
+#close:hover,#qclose:hover{background:var(--ink);color:var(--bg)}
 #hrchip{background:var(--ink);color:var(--bg)}
 .mbody{overflow-y:auto;flex:1;padding-bottom:20px;overscroll-behavior:contain}
 @media(max-width:600px){dialog{width:100vw;height:100dvh;padding-top:12px}.chips{flex-wrap:nowrap;overflow-x:auto}.chip{flex:none}}
@@ -123,6 +123,25 @@ footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--rule);font-si
 .dlist a[aria-current] span{color:var(--bg)}
 .dlist a:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .topics{list-style:none;margin:0;padding:0}
+.tk{font:inherit;color:inherit;background:none;border:0;border-bottom:2px solid var(--red);padding:0;cursor:pointer;text-align:start}
+.tk:hover,.tk.on{background:light-dark(#ffd9df,#5a1520)}
+.tk:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.qc{border:2px solid var(--ink);border-radius:3px;padding:10px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;min-height:150px;align-content:start}
+.qc .tk{font-weight:800;font-size:18px;border-bottom-width:0;text-decoration:underline;text-underline-offset:3px;min-height:28px}
+.qc svg{grid-column:1/-1;margin-top:6px}
+.qc .px,.qd-px{font-weight:800;font-size:18px;font-variant-numeric:tabular-nums;text-align:end}
+.chg{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--ink)}.down{color:var(--red)}
+.qc .st,.qd-st{font-size:13px;color:var(--mute);grid-column:1/-1}
+svg.ln{display:block;width:100%;height:80px;overflow:visible}
+svg.ln polyline{fill:none;stroke:currentColor;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#qd{height:fit-content;max-height:calc(100dvh - 32px);padding-bottom:20px;width:min(760px,calc(100vw - 32px))}
+#qd svg.ln{height:300px;touch-action:none}
+#qd .nums{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:14px;color:var(--mute);margin-top:8px;font-variant-numeric:tabular-nums}
+#qtip{min-height:1.5em;font-size:14px;font-variant-numeric:tabular-nums;margin-top:6px}
+#qd .big{font-size:32px}
+@media(max-width:600px){#qd{width:100vw;height:100dvh;max-height:none}}
 </style>
 </head>
 <body>
@@ -169,10 +188,25 @@ footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--rule);font-si
   </div>
 </div>
 
+<section aria-labelledby="gr" style="margin-top:40px">
+  <h2 id="gr">Gráficas</h2>
+  <div class="chips" id="cur" role="group" aria-label="Moneda"><button type="button" class="chip" data-c="EUR">Euros</button><button type="button" class="chip" data-c="USD">Dólares</button></div>
+  <div class="charts" id="charts"></div>
+  <p class="src">Última sesión de los valores del día, actualizada cada minuto. Pulsa un valor para ampliar la gráfica. Los importes en otra moneda se convierten al cambio actual.</p>
+</section>
+
 <section aria-labelledby="tp" style="margin-top:40px">
   <h2 id="tp">De qué se habló</h2>
   <ul class="topics" id="topics"></ul>
 </section>
+
+<dialog id="qd" aria-labelledby="qt">
+  <div class="dhead">
+    <h2 id="qt"></h2>
+    <button type="button" id="qclose" aria-label="Cerrar gráfica">Cerrar</button>
+  </div>
+  <div id="qbody" aria-live="polite"></div>
+</dialog>
 
 <dialog id="dlg" aria-labelledby="ms">
   <div class="dhead">
@@ -203,6 +237,11 @@ const reEsc=v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const num=n=>n.toLocaleString('es-ES');
 const neg=m=>m=='negativo';
 let d,alias,f=null,hr=null,shown=100;
+const plain=v=>esc(v);
+function spans(text){const all=[];for(const [t,re] of Object.entries(alias))for(const m of text.matchAll(new RegExp(re.source,re.flags+'g')))if(m[0])all.push([m.index,m.index+m[0].length,t]);
+ all.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);let end=0;return all.filter(x=>x[0]>=end&&(end=x[1],true))}
+const tkBtn=(t,label)=>`<button type="button" class="tk${t==f?' on':''}" data-q="${esc(t)}" aria-label="Ver la gráfica de ${esc(t)}">${label}</button>`;
+function rich(text,seg=plain){let h='',i=0;for(const [a,b,t] of spans(text)){h+=seg(text.slice(i,a))+tkBtn(t,esc(text.slice(a,b)));i=b}return h+seg(text.slice(i))}
 
 $('days').innerHTML=D.days.map(x=>`<a href="#${esc(x.day)}" data-day="${esc(x.day)}"><b>${esc(x.short)}</b><span class="${neg(x.s.animo)?'neg':''}">${esc(x.s.animo)}</span></a>`).join('');
 
@@ -212,7 +251,7 @@ function show(day){
  document.title=`Resumen diario ${d.short}`;
  $('date').textContent=d.label;
  $('title').innerHTML=`Ánimo <span class="${neg(s.animo)?'':'calm'}">${esc(s.animo)}</span>: ${esc(s.titular)}`;
- $('lead').textContent=s.entradilla;
+ $('lead').innerHTML=rich(s.entradilla);
  $('kpis').innerHTML=[[d.k.feed,'mensajes del analista'],[d.k.comments,'comentarios'],[d.k.people,'personas comentando']].map(k=>`<div><b>${num(k[0])}</b>${k[1]}</div>`).join('');
  const opH=s.operaciones.map(o=>parseInt(o.hora,10)).filter(h=>h>=0&&h<24);
  const max=Math.max(1,...d.com);
@@ -222,20 +261,19 @@ function show(day){
  $('notes').innerHTML=Object.entries(byH).map(([h,v])=>`<span><b>${h} h</b> ${esc(v.join(', '))}</span>`).join('')+(d.com[peak]?`<span><b>${peak} h</b> pico del chat (${num(d.com[peak])} comentarios)</span>`:'');
  $('htab').tBodies[0].innerHTML=d.com.map((n,h)=>`<tr><td>${h} h</td><td>${n}</td><td>${d.feed[h]}</td></tr>`).join('');
  const tag={compra:'buy',venta:'sell'};
- $('oplist').innerHTML=s.operaciones.length?s.operaciones.map(o=>`<li class="op"><time>${esc(o.hora)}</time><div><h3>${esc(o.ticker)}<span class="tag ${tag[o.accion]||''}">${esc(o.accion)}</span></h3><p>${esc(o.detalle)}</p><p class="re">Chat: ${esc(o.reaccion)}</p>${alias[o.ticker]?`<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>`:''}</div></li>`).join(''):'<li class="op"><p>El analista no publicó operaciones este día.</p></li>';
+ $('oplist').innerHTML=s.operaciones.length?s.operaciones.map(o=>`<li class="op"><time>${esc(o.hora)}</time><div><h3>${/^[A-Z0-9.]{1,10}$/.test(o.ticker)?tkBtn(o.ticker,esc(o.ticker)):esc(o.ticker)}<span class="tag ${tag[o.accion]||''}">${esc(o.accion)}</span></h3><p>${rich(o.detalle)}</p><p class="re">Chat: ${esc(o.reaccion)}</p>${alias[o.ticker]?`<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>`:''}</div></li>`).join(''):'<li class="op"><p>El analista no publicó operaciones este día.</p></li>';
  const t0=d.ticks[0];
  $('tk').textContent=t0?`Lo más comentado: ${t0[0]}, en ${t0[1]} mensajes`:'Lo más comentado';
  $('ticks').innerHTML=d.ticks.length?d.ticks.map(t=>`<button type="button" class="row" data-f="${esc(t[0])}" aria-label="${esc(t[0])}: ${t[1]} mensajes, ver"><b>${esc(t[0])}</b><span style="width:${t[1]/t0[1]*100}%"></span><em>${t[1]}</em></button>`).join(''):'<p class="src">Ningún valor se mencionó más de unas pocas veces.</p>';
  const hl=s.destacado;$('hlsec').hidden=!hl;
  if(hl){$('hl').textContent=hl.titulo;$('hlrows').innerHTML=hl.filas.map(r=>`<tr><td>${esc(r.dato)}</td><td class="${r.por_debajo?'miss':''}">${esc(r.real)}${r.por_debajo?' (por debajo)':''}</td><td>${esc(r.esperado)}</td></tr>`).join('');$('hlsrc').textContent=`Fuente: ${hl.fuente}. Sin verificar con la fuente oficial.`}
- $('topics').innerHTML=s.temas.map(t=>`<li><b>${esc(t.tema)}</b><span class="mood${neg(t.sentimiento)?' neg':''}">${esc(t.sentimiento)}</span><p>${esc(t.resumen)}</p></li>`).join('');
+ $('topics').innerHTML=s.temas.map(t=>`<li><b>${esc(t.tema)}</b><span class="mood${neg(t.sentimiento)?' neg':''}">${esc(t.sentimiento)}</span><p>${rich(t.resumen)}</p></li>`).join('');
  $('chips').innerHTML=['Todos',...Object.keys(alias)].map(k=>`<button type="button" class="chip" data-f="${esc(k)}" aria-pressed="${k=='Todos'}">${esc(k)}</button>`).join('');
 }
 function hits(){const q=$('q').value.trim().toLowerCase(),j=$('onlyj').checked,hh=String(hr).padStart(2,'0')+':';
  return d.msgs.filter(m=>(!j||m.j)&&(hr==null||m.t.startsWith(hh))&&(!f||alias[f].test(m.x))&&(!q||m.x.toLowerCase().includes(q)||m.a.toLowerCase().includes(q)))}
-function mark(t){let h=esc(t);const q=$('q').value.trim();
- if(f){const r=alias[f];h=h.replace(new RegExp(r.source,r.flags+'g'),'<mark>$&</mark>')}
- if(q)h=h.replace(new RegExp(reEsc(esc(q)),'gi'),'<mark>$&</mark>');return h}
+function mark(t){const q=$('q').value.trim();
+ return rich(t,q?v=>esc(v).replace(new RegExp(reEsc(esc(q)),'gi'),'<mark>$&</mark>'):plain)}
 function draw(){const list=hits();
  $('count').textContent=list.length?`${num(list.length)} mensajes${f?' sobre '+f:''}${hr!=null?' entre las '+hr+' h y las '+(hr+1)+' h':''}${list.length>shown?`, mostrando ${shown}`:''}`:'Ningún mensaje coincide. Quita un filtro o cambia la búsqueda.';
  $('mlist').innerHTML=list.slice(0,shown).map(m=>`<li class="${m.j?'feed':''}"><time>${esc(m.t)}</time><div><span class="who">${esc(m.a)}</span>${m.r?` <span class="rt">respondiendo a ${esc(m.r)}</span>`:''}<p>${mark(m.x)}</p></div></li>`).join('');
@@ -245,7 +283,7 @@ function sync(){document.querySelectorAll('.chip[data-f]').forEach(c=>c.setAttri
  const c=$('hrchip');c.hidden=hr==null;c.textContent=hr!=null?`${hr} h a ${hr+1} h, quitar`:'';shown=100;draw()}
 function route(){const day=decodeURIComponent(location.hash.slice(1));const x=D.days.find(y=>y.day==day)||D.days[0];
  alias=Object.fromEntries(Object.entries(x.alias).map(([k,[p,fl]])=>[k,new RegExp(p,fl)]));f=null;hr=null;$('q').value='';$('onlyj').checked=false;
- if($('dlg').open)$('dlg').close();show(x.day);sync()}
+ if($('dlg').open)$('dlg').close();if($('qd').open)$('qd').close();show(x.day);sync();drawCharts()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-f],[data-h]');if(!b)return;const inDlg=!!b.closest('dialog');
  if(b.dataset.h!=null){hr=+b.dataset.h;f=null}else{f=b.dataset.f=='Todos'?null:b.dataset.f;if(!inDlg||b.dataset.f=='Todos')hr=null}
  sync();if(!inDlg){$('dlg').showModal();$('mlist').parentElement.scrollTop=0}});
@@ -255,6 +293,41 @@ $('onlyj').addEventListener('change',()=>{shown=100;draw()});
 $('more').addEventListener('click',()=>{shown+=100;draw()});
 $('close').addEventListener('click',()=>$('dlg').close());
 $('dlg').addEventListener('click',e=>{const g=$('dlg'),r=g.getBoundingClientRect();if(e.target===g&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))g.close()});
+
+let cur=localStorage.getItem('cur')=='USD'?'USD':'EUR',qt=null;
+const qcache={};
+const pct=new Intl.NumberFormat('es-ES',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'});
+const money=v=>new Intl.NumberFormat('es-ES',{style:'currency',currency:cur}).format(v);
+function quote(t){const k=t+cur,h=qcache[k];if(h&&Date.now()-h.at<55e3)return h.p;
+ const p=fetch(`precios/${encodeURIComponent(t)}?moneda=${cur}`).then(async r=>{const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.error||'No se pudo cargar la cotización.'),{status:r.status});return j});
+ qcache[k]={at:Date.now(),p};p.catch(()=>delete qcache[k]);return p}
+function line(pts){const v=pts.map(p=>p[1]),lo=Math.min(...v),hi=Math.max(...v),W=300,H=100,r=hi-lo||1;
+ const xy=pts.map((p,i)=>`${(i/Math.max(1,pts.length-1)*W).toFixed(1)},${(H-(p[1]-lo)/r*(H-6)-3).toFixed(1)}`).join(' ');
+ return `<svg class="ln" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Gráfica de la última sesión"><polyline points="${xy}"/></svg>`}
+const hm=t=>t.slice(11,16);
+function cardHtml(t,s){const dn=s.change_pct<0;return `${tkBtn(t,esc(t))}<span class="px">${money(s.last)}</span><span class="st">${hm(s.points[0][0])} a ${hm(s.points.at(-1)[0])} · hora de la bolsa</span><span class="chg ${dn?'down':'up'}">${pct.format(s.change_pct/100)}</span><div class="${dn?'down':'up'}" style="grid-column:1/-1">${line(s.points)}</div>`}
+function chartTickers(){const ok=t=>/^[A-Z0-9.]{1,10}$/.test(t);return [...new Set([...d.s.operaciones.map(o=>o.ticker),...d.ticks.map(t=>t[0])])].filter(ok)}
+function drawCharts(){document.querySelectorAll('#cur .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.c==cur));
+ const ts=chartTickers();$('charts').closest('section').hidden=!ts.length;
+ $('charts').innerHTML=ts.map(t=>`<article class="qc" data-t="${esc(t)}">${tkBtn(t,esc(t))}<span class="st">Cargando…</span></article>`).join('');refreshCharts()}
+function refreshCharts(){document.querySelectorAll('.qc').forEach(el=>{const t=el.dataset.t,c=cur;
+ quote(t).then(s=>{if(el.isConnected&&c==cur)el.innerHTML=cardHtml(t,s)},e=>{if(!el.isConnected)return;
+  if(e.status==404)el.remove();else el.querySelector('.st').textContent=e.message})});
+ if(qt&&$('qd').open)drawModal()}
+function drawModal(){const t=qt,c=cur;$('qt').textContent=t;
+ quote(t).then(s=>{if(t!=qt||c!=cur)return;const v=s.points.map(p=>p[1]),dn=s.change_pct<0;
+  $('qbody').innerHTML=`<p class="${dn?'down':'up'}"><span class="big">${money(s.last)}</span> <span class="chg">${pct.format(s.change_pct/100)} hoy</span></p>
+  <div class="${dn?'down':'up'}">${line(s.points)}</div><p id="qtip">${hm(s.points[0][0])} a ${hm(s.points.at(-1)[0])} · hora de la bolsa. Pasa el dedo o el ratón por la gráfica.</p>
+  <div class="nums"><span>Máximo ${money(Math.max(...v))}</span><span>Mínimo ${money(Math.min(...v))}</span><span>Apertura ${money(v[0])}</span></div>`;
+  const g=$('qbody').querySelector('svg');const at=e=>{const r=g.getBoundingClientRect(),i=Math.round(Math.min(1,Math.max(0,(e.clientX-r.left)/r.width))*(s.points.length-1));
+   $('qtip').textContent=`${hm(s.points[i][0])} · ${money(s.points[i][1])}`};g.addEventListener('pointermove',at);g.addEventListener('pointerdown',at)},
+  e=>{if(t==qt)$('qbody').innerHTML=`<p>${esc(e.message)}</p>`})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;qt=b.dataset.q;$('qbody').textContent='Cargando…';$('qd').showModal();drawModal()});
+$('cur').addEventListener('click',e=>{const c=e.target.closest('[data-c]');if(!c)return;cur=c.dataset.c;localStorage.setItem('cur',cur);drawCharts()});
+$('qclose').addEventListener('click',()=>$('qd').close());
+$('qd').addEventListener('click',e=>{const g=$('qd'),r=g.getBoundingClientRect();if(e.target===g&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))g.close()});
+setInterval(()=>{if(!document.hidden)refreshCharts()},60e3);
 addEventListener('hashchange',route);
 route();
 }
