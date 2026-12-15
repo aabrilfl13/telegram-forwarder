@@ -1,0 +1,13 @@
+// Topics read together for the daily summary. Copy to app/data/summary_topics.jsonc
+// (in docker compose: app/data/docker-data/summary_topics.jsonc) and fill in your own.
+// topic:    the forum topic's Telegram id (`telegram_topic_id` in the `topics` table)
+// name:     how the summary and the report call it
+// kind:     "posts" keeps every message (an analyst's alerts), "chat" keeps only the meaningful ones
+// strategy: the horizon it trades on; the summary groups what to do by it
+{
+  "summary_topics": [
+    { "topic": 10, "name": "Alertas intradía", "kind": "posts", "strategy": "intradía" },
+    { "topic": 20, "name": "Cartera a medio plazo", "kind": "posts", "strategy": "medio plazo" },
+    { "topic": 30, "name": "Comentarios", "kind": "chat" },
+  ],
+}

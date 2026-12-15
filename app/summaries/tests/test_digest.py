@@ -40,3 +40,17 @@ def test_comment_filter_keeps_long_ticker_or_replied_comments():
 def test_common_capitalized_words_are_not_tickers():
     assert has_ticker("vendo $orcl") and has_ticker("ORCL sube")
     assert not has_ticker("OK, HOY NO")
+
+
+def test_digest_has_a_section_per_topic_with_its_strategy():
+    from datetime import date
+
+    from summaries.domain.digest import build_digest
+    from summaries.domain.entities import Topic, Topics
+
+    topics = Topics((Topic(1, "Alertas", "posts", "intradía"), Topic(2, "Charla", "chat")), TZ)
+    rows = {1: [chat(1, "2026-12-14 09:00:00", "Compro ORCL", reply_to=1)], 2: [chat(2, "2026-12-14 09:05:00", "hola")]}
+    digest, stats = build_digest(date(2026, 12, 14), topics, rows)
+    assert "## Alertas (estrategia: intradía): 1 mensajes\n10:00 Ana: Compro ORCL\n" in digest
+    assert "## Charla: 1 mensajes, filtrados\n\n" in digest  # "hola" is filtered out
+    assert stats == {"msgs": 2, "lines": 1}

@@ -1,0 +1,29 @@
+from pathlib import Path
+
+import pytest
+
+from summaries.infrastructure.factory import topics_from_env
+
+
+def test_reads_topics_file(tmp_path: Path):
+    f = tmp_path / "t.jsonc"
+    f.write_text(
+        '// c\n{"summary_topics": [{"topic": 10, "name": "A", "kind": "posts", "strategy": "corto"},'
+        ' {"topic": 30, "name": "C"},]}'
+    )
+    topics = topics_from_env(f)
+    assert [(t.id, t.label, t.posts) for t in topics.items] == [(10, "A (estrategia: corto)", True), (30, "C", False)]
+    assert topics.chats == [30]
+
+
+def test_falls_back_to_env_vars(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("SUMMARY_FEED_TOPIC", "1")
+    monkeypatch.setenv("SUMMARY_COMMENTS_TOPIC", "2")
+    assert [t.id for t in topics_from_env(tmp_path / "missing.jsonc").items] == [1, 2]
+
+
+def test_rejects_unknown_kind(tmp_path: Path):
+    f = tmp_path / "t.jsonc"
+    f.write_text('{"summary_topics": [{"topic": 1, "name": "A", "kind": "feed"}]}')
+    with pytest.raises(ValueError, match="kind"):
+        topics_from_env(f)

@@ -1,6 +1,6 @@
-import json
-import re
 from pathlib import Path
+
+from shared.jsonc import read_jsonc
 
 from forwarding.application.ports import RouteRepository
 from forwarding.domain.entities import Route
@@ -15,10 +15,7 @@ class JsoncRouteFile(RouteRepository):
         self.path = path
 
     def _load(self) -> dict[str, dict]:
-        text = self.path.read_text(encoding="utf-8")
-        text = re.sub(r"//.*", "", text)
-        text = re.sub(r",(\s*[}\]])", r"\1", text)
-        return json.loads(text)["thread_mapping"]
+        return read_jsonc(self.path)["thread_mapping"]
 
     @staticmethod
     def _route(src: str, entry: dict) -> Route:

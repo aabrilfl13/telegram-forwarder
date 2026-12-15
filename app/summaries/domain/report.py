@@ -36,17 +36,16 @@ def _hours(rows: list[ChatMessage], tz: ZoneInfo) -> list[int]:
     return [by_hour[h] for h in range(24)]
 
 
-def day_report(
-    day: date, summary: dict, topics: Topics, feed: list[ChatMessage], comments: list[ChatMessage], people: int
-) -> dict:
+def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[ChatMessage]], people: int) -> dict:
     """Summary, counts, top tickers and every message of the day, in the shape the page's script reads."""
-    msgs = []
-    for topic, rows in ((topics.feed, feed), (topics.comments, comments)):
-        for r in rows:
+    msgs, feed, comments = [], [], []
+    for t in topics.items:
+        (feed if t.posts else comments).extend(rows[t.id])
+        for r in rows[t.id]:
             m = {"t": local_hm(r.date, topics.tz), "a": r.author, "x": r.text}
-            if topic == topics.feed:
+            if t.posts:
                 m["j"] = 1
-            if is_reply(r, topic):
+            if is_reply(r, t.id):
                 m["r"] = r.reply_author
             msgs.append(m)
     msgs.sort(key=lambda m: m["t"])

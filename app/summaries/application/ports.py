@@ -25,8 +25,8 @@ class SummaryRepository(ABC):
         """Text messages of a topic between two UTC times, oldest first."""
 
     @abstractmethod
-    async def people(self, topic: int, start: str, end: str) -> int:
-        """How many different users wrote in a topic between two UTC times."""
+    async def people(self, topics: list[int], start: str, end: str) -> int:
+        """How many different users wrote in any of these topics between two UTC times."""
 
     @abstractmethod
     async def save(self, day: date, summary: dict, usage: Usage) -> None: ...
