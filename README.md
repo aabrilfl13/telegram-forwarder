@@ -1,0 +1,65 @@
+# Telegram forwarder
+
+Mirrors messages from the topics of one Telegram forum group into topics of another, archives every message to a
+database, and serves a web app with daily summaries of chosen topics. See [ARCHITECTURE.md](ARCHITECTURE.md) for the
+layout and every entry point.
+
+## Run locally
+
+Needs [uv](https://docs.astral.sh/uv/). From the repo root:
+
+```bash
+uv sync
+cp example.env .env   # set at least DJANGO_SECRET_KEY, SUMMARY_FEED_TOPIC and SUMMARY_COMMENTS_TOPIC
+```
+
+Without `DATABASE_URL` everything uses SQLite at `app/data/messages.db`. To work with real data, copy the database
+from the server that runs the stack. This example assumes the server keeps it in the Docker volume
+`telegram-forwarder_data`, which only root can read:
+
+```bash
+ssh -t <server> 'sudo cp /var/lib/docker/volumes/telegram-forwarder_data/_data/messages.db /tmp/messages.db && sudo chmod 644 /tmp/messages.db'
+scp <server>:/tmp/messages.db app/data/messages.db
+ssh <server> 'rm /tmp/messages.db'
+```
+
+### Web app
+
+```bash
+cd app
+uv run python manage.py migrate
+uv run python manage.py createsuperuser
+uv run python manage.py runserver   # http://localhost:8000
+```
+
+### Daily summary
+
+From `app/`:
+
+```bash
+uv run python -m summaries.interface.cli --day 2026-12-14 --dry-run   # digest only, no model call
+uv run python -m summaries.interface.cli --day 2026-12-14             # summarize and store it; the web app shows it
+```
+
+Without `--dry-run` it needs Claude Code logged in on your machine (or `CLAUDE_CODE_OAUTH_TOKEN`), or
+`NVIDIA_API_KEY` for the Nemotron fallback.
+
+### With Docker
+
+```bash
+docker compose up --build web redis                     # web app on http://localhost:8000
+docker compose up --build web redis worker scheduler    # plus the summary jobs
+```
+
+The compose file reads `app/data/docker-data/messages.db`, so put the copied database there. Create the login once with `docker compose exec web python manage.py createsuperuser`. Leave out the
+`telegram-forwarder` service unless the Telegram variables in `.env` are set: it forwards for real.
+
+## Formatting
+
+Each file type has one formatter:
+
+- Python: [ruff](https://docs.astral.sh/ruff/), `uv run ruff format app && uv run ruff check --fix app`
+- Django templates (`app/web/templates/`): [djLint](https://djlint.com/), `uv run djlint app/web/templates --reformat`
+- HTML, CSS, JS, JSON and YAML: [Prettier](https://prettier.io/), `npm install` once, then `npm run format`
+
+`npm run format:check` and `uv run ruff format --check app` only report, for CI or a pre-commit hook.

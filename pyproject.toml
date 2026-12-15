@@ -26,6 +26,7 @@ postgres = [
 
 [dependency-groups]
 dev = [
+    "djlint>=1.54.8",
     "isort>=8.0.1",
     "pytest>=9.2.0",
     "ruff>=0.15.15",
@@ -44,3 +45,8 @@ profile = "black"
 [tool.pytest.ini_options]
 pythonpath = ["app"]
 testpaths = ["app"]
+
+[tool.djlint]
+profile = "django"
+max_line_length = 120
+indent = 2

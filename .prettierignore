@@ -1,0 +1,11 @@
+# Formatted by other tools or not ours
+*.md
+*.py
+uv.lock
+.venv/
+node_modules/
+app/staticfiles/
+# Django templates go through djlint
+app/web/templates/
+app/data/*
+!app/data/thread_mapping.jsonc
