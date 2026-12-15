@@ -26,7 +26,7 @@ services:
 
   web:
     <<: *app
-    command: sh -c "python manage.py migrate --noinput && gunicorn web.wsgi -b 0.0.0.0:8000 -w 2 --timeout 120"
+    command: sh -c "python manage.py migrate --noinput && gunicorn web.wsgi -b 0.0.0.0:8000 -w 2 --threads 8 --timeout 120"
     ports:
       - "${WEB_PORT:-8000}:8000"
 
