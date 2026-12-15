@@ -53,3 +53,13 @@ docker compose up --build web redis worker scheduler    # plus the summary jobs
 
 The compose file reads `app/data/docker-data/messages.db`, so put the copied database there. Create the login once with `docker compose exec web python manage.py createsuperuser`. Leave out the
 `telegram-forwarder` service unless the Telegram variables in `.env` are set: it forwards for real.
+
+## Formatting
+
+Each file type has one formatter:
+
+- Python: [ruff](https://docs.astral.sh/ruff/), `uv run ruff format app && uv run ruff check --fix app`
+- Django templates (`app/web/templates/`): [djLint](https://djlint.com/), `uv run djlint app/web/templates --reformat`
+- HTML, CSS, JS, JSON and YAML: [Prettier](https://prettier.io/), `npm install` once, then `npm run format`
+
+`npm run format:check` and `uv run ruff format --check app` only report, for CI or a pre-commit hook.

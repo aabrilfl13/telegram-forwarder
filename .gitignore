@@ -14,3 +14,4 @@ wheels/
 
 app/data/*
 app/staticfiles/
+node_modules/
