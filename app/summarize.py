@@ -121,43 +121,52 @@ async def build_digest(engine, day: date) -> tuple[str, dict]:
 SYSTEM = """Eres un analista que resume un día de un grupo de Telegram de inversión en bolsa.
 Recibes los mensajes del canal del analista (publica alertas de compra y venta)
 y una selección de los comentarios de los miembros. Resume en español, sin inventar datos:
-cita solo precios, niveles y tickers que aparezcan en los mensajes. Sé breve."""
+cita solo precios, niveles y tickers que aparezcan en los mensajes. Sé breve: quien lo lee
+quiere entender el día de un vistazo."""
 
 _SENTIMENT = {"type": "string", "enum": ["positivo", "negativo", "mixto", "neutral"]}
-SCHEMA = {
-    "type": "object",
-    "properties": {
-        "resumen": {"type": "array", "items": {"type": "string"}, "description": "3-6 puntos clave del día"},
-        "operaciones_analista": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "hora": {"type": "string"},
-                    "ticker": {"type": "string"},
-                    "accion": {"type": "string", "enum": ["compra", "venta", "aviso", "opinion"]},
-                    "detalle": {"type": "string", "description": "precio, nivel, motivo"},
-                    "reaccion_comentarios": {"type": "string"},
-                },
-                "required": ["hora", "ticker", "accion", "detalle", "reaccion_comentarios"],
-                "additionalProperties": False,
-            },
-        },
-        "temas": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"tema": {"type": "string"}, "resumen": {"type": "string"}, "sentimiento": _SENTIMENT},
-                "required": ["tema", "resumen", "sentimiento"],
-                "additionalProperties": False,
-            },
-        },
-        "animo_general": _SENTIMENT,
-        "animo_detalle": {"type": "string"},
+_STR = {"type": "string"}
+
+
+def _obj(**props) -> dict:
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+SCHEMA = _obj(
+    animo={**_SENTIMENT, "description": "ánimo general del chat"},
+    titular={"type": "string", "description": "la causa principal del ánimo, en minúscula, máx. 12 palabras"},
+    entradilla={"type": "string", "description": "2-3 frases: qué hizo el analista y cómo reaccionó el chat"},
+    operaciones={
+        "type": "array",
+        "description": "compras, ventas y opiniones del analista sobre valores concretos, en orden de hora",
+        "items": _obj(
+            hora={"type": "string", "description": "HH:MM"},
+            ticker={"type": "string", "description": "ticker en mayúsculas, p. ej. ORCL"},
+            accion={"type": "string", "enum": ["compra", "venta", "mantener", "opinion", "aviso"]},
+            detalle={"type": "string", "description": "precio, nivel, stop, objetivo, motivo"},
+            reaccion={"type": "string", "description": "cómo reaccionó el chat, una frase"},
+        ),
     },
-    "required": ["resumen", "operaciones_analista", "temas", "animo_general", "animo_detalle"],
-    "additionalProperties": False,
-}
+    temas={
+        "type": "array",
+        "description": "3-6 temas de conversación del chat",
+        "items": _obj(tema=_STR, sentimiento=_SENTIMENT, resumen=_STR),
+    },
+    destacado={
+        "description": "tabla de cifras del día si las hay (p. ej. resultados de una empresa), si no null",
+        "anyOf": [
+            {"type": "null"},
+            _obj(
+                titulo={"type": "string", "description": "la conclusión de las cifras"},
+                filas={
+                    "type": "array",
+                    "items": _obj(dato=_STR, real=_STR, esperado=_STR, por_debajo={"type": "boolean"}),
+                },
+                fuente={"type": "string", "description": "de qué mensajes salen las cifras"},
+            ),
+        ],
+    },
+)
 
 
 async def summarize(digest: str) -> tuple[dict, object]:
@@ -198,13 +207,21 @@ async def store(engine, day: date, result: dict, response) -> None:
 
 
 def to_markdown(day: date, r: dict) -> str:
-    out = [f"# Resumen {day.isoformat()}", "", *[f"- {x}" for x in r["resumen"]], "", "## Operaciones del analista"]
+    out = [
+        f"# {day.isoformat()}: ánimo {r['animo']}, {r['titular']}",
+        "",
+        r["entradilla"],
+        "",
+        "## Operaciones del analista",
+    ]
     out += [
-        f"- {o['hora']} **{o['ticker']}** {o['accion']}: {o['detalle']}. Comentarios: {o['reaccion_comentarios']}"
-        for o in r["operaciones_analista"]
+        f"- {o['hora']} **{o['ticker']}** {o['accion']}: {o['detalle']}. Chat: {o['reaccion']}"
+        for o in r["operaciones"]
     ] or ["- Ninguna"]
     out += ["", "## Temas"] + [f"- **{t['tema']}** ({t['sentimiento']}): {t['resumen']}" for t in r["temas"]]
-    out += ["", f"## Ánimo: {r['animo_general']}", r["animo_detalle"]]
+    if d := r["destacado"]:
+        out += ["", f"## {d['titulo']}"]
+        out += [f"- {f['dato']}: {f['real']} (esperado {f['esperado']})" for f in d["filas"]]
     return "\n".join(out)
 
 
