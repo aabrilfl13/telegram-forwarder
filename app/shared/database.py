@@ -155,7 +155,9 @@ async def init_db(url: str | None = None) -> AsyncEngine:
 
 
 async def _migrate(conn: AsyncConnection) -> None:
-    """Add columns introduced after the initial schema, safe to run on existing DBs."""
+    """Add columns and indexes introduced after the initial schema, safe to run on existing DBs."""
+    # before the ALTERs: on Postgres a failed ALTER aborts the transaction
+    await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_messages_topic_date ON messages (topic_id, date)"))
     new_cols = [
         ("telegram_users", "photo_small_file_id", "TEXT"),
         ("telegram_users", "photo_big_file_id", "TEXT"),
