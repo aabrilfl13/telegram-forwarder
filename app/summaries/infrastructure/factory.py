@@ -1,10 +1,12 @@
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from shared.database import database_url
+from shared.jsonc import read_jsonc
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from summaries.application.ports import SummaryModel
@@ -17,14 +19,24 @@ from summaries.infrastructure.repository import SqlAlchemySummaryRepository
 load_dotenv()
 
 
-def topics_from_env() -> Topics:
-    return Topics(
-        items=(
+TOPICS_FILE = Path(os.getenv("SUMMARY_TOPICS_FILE", Path(__file__).parents[2] / "data" / "summary_topics.jsonc"))
+
+
+def topics_from_env(path: Path = TOPICS_FILE) -> Topics:
+    """The topics in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC` env vars."""
+    if path.exists():
+        items = tuple(
+            Topic(int(e["topic"]), e["name"], e.get("kind", "chat"), e.get("strategy", ""))
+            for e in read_jsonc(path)["summary_topics"]
+        )
+        if not items:
+            raise ValueError(f"{path} lists no topics")
+    else:
+        items = (
             Topic(int(os.environ["SUMMARY_FEED_TOPIC"]), "Canal del analista", "posts"),
             Topic(int(os.environ["SUMMARY_COMMENTS_TOPIC"]), "Comentarios", "chat"),
-        ),
-        tz=ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")),
-    )
+        )
+    return Topics(items, ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")))
 
 
 def models_from_env() -> list[SummaryModel]:

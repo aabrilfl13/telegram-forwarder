@@ -28,6 +28,15 @@ class Topic:
     id: int  # its `telegram_topic_id`, stable across DBs unlike `topics.id`
     name: str
     kind: str  # "posts": every message is kept (an analyst's alerts); "chat": only the meaningful ones
+    strategy: str = ""  # the trading horizon it follows, e.g. "intradía", "medio plazo"
+
+    def __post_init__(self) -> None:
+        if self.kind not in ("posts", "chat"):
+            raise ValueError(f"Topic {self.id}: kind must be 'posts' or 'chat', not {self.kind!r}")
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} (estrategia: {self.strategy})" if self.strategy else self.name
 
     @property
     def posts(self) -> bool:

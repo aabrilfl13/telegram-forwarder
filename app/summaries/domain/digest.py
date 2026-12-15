@@ -79,10 +79,10 @@ def build_digest(day: date, topics: Topics, rows: dict[int, list[ChatMessage]]) 
         msgs = rows[t.id]
         if t.posts:
             lines = render(msgs, t.id, topics.tz, merge=False)  # keep each alert's time
-            head = f"## {t.name} ({len(msgs)} mensajes)"
+            head = f"## {t.label}: {len(msgs)} mensajes"
         else:
             lines = render(msgs, t.id, topics.tz, comment_filter(msgs, t.id))
-            head = f"## {t.name} ({len(msgs)} mensajes, filtrados)"
+            head = f"## {t.label}: {len(msgs)} mensajes, filtrados"
         sections.append(head + "\n" + "\n".join(lines) + "\n")
         stats["msgs"] += len(msgs)
         stats["lines"] += len(lines)
