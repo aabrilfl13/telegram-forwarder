@@ -27,15 +27,20 @@ RUN DJANGO_SECRET_KEY=build python manage.py collectstatic --noinput -v0
 CMD ["python", "-m", "forwarding.interface.listener"]
 
 
+# Claude Code on its own stage: it depends only on the base image, so the cache keeps it across app changes.
+FROM python:3.13-slim AS claude
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && curl -fsSL https://claude.ai/install.sh | bash \
+    && cp -L /root/.local/bin/claude /usr/local/bin/claude
+
+
 # The summary worker also needs Claude Code (`claude -p`), about 300 MB, so only its image carries it.
 FROM runtime AS worker
 
 ENV DISABLE_AUTOUPDATER=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
-    && curl -fsSL https://claude.ai/install.sh | bash \
-    && cp -L /root/.local/bin/claude /usr/local/bin/claude \
-    && rm -rf /root/.local/share/claude /var/lib/apt/lists/*
+COPY --from=claude /usr/local/bin/claude /usr/local/bin/claude
 
 
 # Default target: the forwarder and web image, without Claude Code.
