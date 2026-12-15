@@ -43,8 +43,10 @@ class SqlAlchemySummaryRepository(SummaryRepository):
         async with self.engine.connect() as conn:
             return await conn.scalar(
                 text(
-                    "SELECT COUNT(DISTINCT m.user_id) FROM messages m JOIN topics t ON t.id = m.topic_id "
-                    "WHERE t.telegram_topic_id IN :topics AND m.date >= :start AND m.date < :end"
+                    # a subquery, not a JOIN, so SQLite uses `ix_messages_topic_date` instead of scanning `messages`
+                    "SELECT COUNT(DISTINCT user_id) FROM messages "
+                    "WHERE topic_id IN (SELECT id FROM topics WHERE telegram_topic_id IN :topics) "
+                    "AND date >= :start AND date < :end"
                 ).bindparams(bindparam("topics", expanding=True)),
                 {"topics": topics, "start": start, "end": end},
             )
