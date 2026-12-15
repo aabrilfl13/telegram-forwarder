@@ -671,9 +671,11 @@
       }
       .dnav {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         gap: 6px;
         min-width: 0;
+        max-width: 100%;
       }
       .dnav .chip {
         flex: none;
@@ -681,7 +683,7 @@
       .cur {
         display: flex;
         flex: none;
-        margin-left: 6px;
+        margin-left: auto;
       }
       .cur .chip {
         min-width: 44px;
@@ -690,8 +692,11 @@
       .cur .chip + .chip {
         border-left: 0;
       }
+      /* Keep the whole list on its own line when it does not fit, so the buttons wrap below it instead of covering it. */
       .dlist {
         display: flex;
+        flex-shrink: 0;
+        max-width: 100%;
         gap: 6px;
         overflow-x: auto;
       }
