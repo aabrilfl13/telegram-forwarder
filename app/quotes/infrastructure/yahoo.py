@@ -26,7 +26,7 @@ class YahooFinance(QuoteSource):
     def _chart(self, symbol: str, **params: str) -> dict:
         url = CHART_URL + urllib.parse.quote(symbol) + "?" + urllib.parse.urlencode(params)
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=15) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=6) as r:
                 body = json.load(r)
         except urllib.error.HTTPError as e:
             if e.code == 404:

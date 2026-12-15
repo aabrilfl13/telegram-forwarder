@@ -1236,11 +1236,19 @@
           signDisplay: "exceptZero",
         });
         const money = (v) => new Intl.NumberFormat("es-ES", { style: "currency", currency: cur }).format(v);
+        // At most 3 price requests at once, so the server keeps free workers for the page itself.
+        let busy = 0;
+        const waiting = [];
+        const slot = () => new Promise((go) => (busy < 3 ? (busy++, go()) : waiting.push(go)));
+        const free = () => {
+          const next = waiting.shift();
+          next ? next() : busy--;
+        };
         function quote(t) {
           const k = t + cur,
             h = qcache[k];
           if (h && Date.now() - h.at < 55e3) return h.p;
-          const p = fetch(`precios/${encodeURIComponent(t)}?moneda=${cur}`).then(async (r) => {
+          const p = slot().then(() => fetch(`precios/${encodeURIComponent(t)}?moneda=${cur}`)).finally(free).then(async (r) => {
             const j = await r.json().catch(() => ({}));
             if (!r.ok)
               throw Object.assign(new Error(j.error || "No se pudo cargar la cotización."), { status: r.status });
