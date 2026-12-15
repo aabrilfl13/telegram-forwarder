@@ -268,6 +268,38 @@
         font-size: 14px;
         margin-top: 2px;
       }
+      .acts {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+        gap: 0 32px;
+      }
+      .acts h3 {
+        margin: 16px 0 0;
+        font-size: 13px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mute);
+      }
+      .ac {
+        padding: 10px 0;
+        border-bottom: 1px solid var(--rule);
+        font-size: 15px;
+      }
+      .ac h4 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 10px;
+        align-items: baseline;
+      }
+      .ac .re {
+        color: var(--mute);
+        font-size: 14px;
+        margin-top: 2px;
+      }
       .side {
         display: flex;
         flex-direction: column;
@@ -842,6 +874,16 @@
         </section>
       </header>
 
+      <section aria-labelledby="act" id="actsec" style="margin-top: 40px">
+        <h2 id="act">Cómo actuar</h2>
+        <p class="src">Lo que proponen los mensajes del día, por estrategia. Es un resumen, no una recomendación.</p>
+        <div class="acts" id="acts"></div>
+        <div id="cxsec">
+          <h3 class="meta" style="margin-top: 24px">Temas conectados</h3>
+          <ul class="topics" id="cx"></ul>
+        </div>
+      </section>
+
       <div class="grid">
         <section aria-labelledby="ops">
           <h2 id="ops">Lo que hizo el analista</h2>
@@ -1025,10 +1067,31 @@
             ? s.operaciones
                 .map(
                   (o) =>
-                    `<li class="op"><time>${esc(o.hora)}</time><div><h3>${/^[A-Z0-9.]{1,10}$/.test(o.ticker) ? tkBtn(o.ticker, esc(o.ticker)) : esc(o.ticker)}<span class="tag ${tag[o.accion] || ""}">${esc(o.accion)}</span></h3><p>${rich(o.detalle)}</p><p class="re">Chat: ${esc(o.reaccion)}</p>${alias[o.ticker] ? `<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>` : ""}</div></li>`,
+                    `<li class="op"><time>${esc(o.hora)}</time><div><h3>${/^[A-Z0-9.]{1,10}$/.test(o.ticker) ? tkBtn(o.ticker, esc(o.ticker)) : esc(o.ticker)}<span class="tag ${tag[o.accion] || ""}">${esc(o.accion)}</span></h3><p>${rich(o.detalle)}</p><p class="re">${o.tema ? `${esc(o.tema)} · ` : ""}Chat: ${esc(o.reaccion)}</p>${alias[o.ticker] ? `<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>` : ""}</div></li>`,
                 )
                 .join("")
             : '<li class="op"><p>El analista no publicó operaciones este día.</p></li>';
+          const acts = s.acciones || [],
+            cx = s.conexiones || [],
+            byS = {};
+          acts.forEach((a) => (byS[a.estrategia] = byS[a.estrategia] || []).push(a));
+          const atag = { comprar: "buy", vender: "sell" };
+          $("actsec").hidden = !acts.length && !cx.length;
+          $("acts").innerHTML = Object.entries(byS)
+            .map(
+              ([k, v]) =>
+                `<div><h3>${esc(k)}</h3><ol>${v
+                  .map(
+                    (a) =>
+                      `<li class="ac"><h4>${/^[A-Z0-9.]{1,10}$/.test(a.ticker) ? tkBtn(a.ticker, esc(a.ticker)) : esc(a.ticker)}<span class="tag ${atag[a.accion] || ""}">${esc(a.accion)}</span></h4>${a.niveles ? `<p>${esc(a.niveles)}</p>` : ""}<p>${rich(a.motivo)}</p><p class="re">${esc(a.fuentes.join(", "))} · consenso ${esc(a.consenso)}</p></li>`,
+                  )
+                  .join("")}</ol></div>`,
+            )
+            .join("");
+          $("cxsec").hidden = !cx.length;
+          $("cx").innerHTML = cx
+            .map((c) => `<li><b>${esc(c.temas.join(" · "))}</b><p>${rich(c.resumen)}</p></li>`)
+            .join("");
           const t0 = d.ticks[0];
           $("tk").textContent = t0 ? `Lo más comentado: ${t0[0]}, en ${t0[1]} mensajes` : "Lo más comentado";
           $("ticks").innerHTML = d.ticks.length
@@ -1209,7 +1272,13 @@
         }
         function chartTickers() {
           const ok = (t) => /^[A-Z0-9.]{1,10}$/.test(t);
-          return [...new Set([...d.s.operaciones.map((o) => o.ticker), ...d.ticks.map((t) => t[0])])].filter(ok);
+          return [
+            ...new Set([
+              ...d.s.operaciones.map((o) => o.ticker),
+              ...(d.s.acciones || []).map((a) => a.ticker),
+              ...d.ticks.map((t) => t[0]),
+            ]),
+          ].filter(ok);
         }
         function drawCharts() {
           document.querySelectorAll("#cur .chip").forEach((c) => c.setAttribute("aria-pressed", c.dataset.c == cur));
