@@ -1,22 +1,42 @@
+# Shared by the forwarder, the web app and the summary jobs: same image, env and data volume.
+x-app: &app
+  build: .
+  restart: unless-stopped
+  env_file:
+    - .env
+  environment:
+    - REDIS_URL=redis://redis:6379
+  volumes:
+    - ./app/data/docker-data:/app/data
+  logging:
+    driver: "json-file"
+    options:
+      max-size: "10m"
+      max-file: "3"
+  depends_on:
+    redis:
+      condition: service_healthy
+
 services:
   telegram-forwarder:
-    build: .
-    restart: unless-stopped
-    env_file:
-      - .env
-    environment:
-      - REDIS_URL=redis://redis:6379
+    <<: *app
     volumes:
       - session_data:/app/session
       - ./app/data/docker-data:/app/data
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    depends_on:
-      redis:
-        condition: service_healthy
+
+  web:
+    <<: *app
+    command: sh -c "python manage.py migrate --noinput && gunicorn web.wsgi -b 0.0.0.0:8000 -w 2 --timeout 120"
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+
+  worker:
+    <<: *app
+    command: rq worker --url redis://redis:6379 summaries
+
+  scheduler:
+    <<: *app
+    command: rq cron --url redis://redis:6379 schedule.py
 
   redis:
     image: redis:7-alpine

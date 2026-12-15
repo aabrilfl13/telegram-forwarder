@@ -22,4 +22,6 @@ COPY app/ .
 
 ENV PATH="/app/.venv/bin:$PATH"
 
+RUN DJANGO_SECRET_KEY=build python manage.py collectstatic --noinput -v0
+
 CMD ["python", "listener.py"]
