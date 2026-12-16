@@ -11,6 +11,7 @@ from summaries.domain.entities import ChatMessage, Topics
 MIN_CHARS = 80  # comments this long are kept even without a ticker or replies
 MIN_REPLIES = 2
 MAX_CHARS = 600
+DAY_START = time(5)  # a "day" runs 05:00 to 05:00 local, so the chat's late night stays with its day
 
 _URL = re.compile(r"https?://(?:www\.)?([^/\s]+)\S*")
 # A cashtag, or an all-caps word that is not a common Spanish word.
@@ -26,9 +27,10 @@ def has_ticker(t: str) -> bool:
 
 
 def utc_bounds(day: date, tz: ZoneInfo) -> tuple[str, str]:
-    """Local-day bounds as UTC strings in the stored `messages.date` format."""
-    start = datetime.combine(day, time(), tz).astimezone(timezone.utc)
-    end = start + timedelta(days=1)
+    """Bounds of `day` (from `DAY_START` to `DAY_START` the next day, local) as UTC strings in the stored
+    `messages.date` format."""
+    start = datetime.combine(day, DAY_START, tz).astimezone(timezone.utc)
+    end = datetime.combine(day + timedelta(days=1), DAY_START, tz).astimezone(timezone.utc)
     return start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -86,4 +88,6 @@ def build_digest(day: date, topics: Topics, rows: dict[int, list[ChatMessage]]) 
         sections.append(head + "\n" + "\n".join(lines) + "\n")
         stats["msgs"] += len(msgs)
         stats["lines"] += len(lines)
-    return f"# Día {day.isoformat()} (hora {topics.tz.key})\n\n" + "\n".join(sections), stats
+    start = DAY_START.strftime("%H:%M")
+    head = f"# Día {day.isoformat()}, de {start} a {start} del día siguiente (hora {topics.tz.key})"
+    return head + "\n\n" + "\n".join(sections), stats

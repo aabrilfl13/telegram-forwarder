@@ -5,7 +5,7 @@ from collections import Counter
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from summaries.domain.digest import CAPS, NOT_TICKERS, is_reply, local_hm
+from summaries.domain.digest import CAPS, DAY_START, NOT_TICKERS, is_reply, local_hm
 from summaries.domain.entities import ChatMessage, Topics
 
 # Names the chat uses instead of the ticker. Tickers of 1-2 letters match only in capitals.
@@ -51,7 +51,7 @@ def day_entry(day: date, summary: dict) -> dict:
 
 def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[ChatMessage]], people: int) -> dict:
     """Summary, counts, top tickers and every message of the day, in the shape the page's script reads."""
-    msgs, feed, comments = [], [], []
+    stamped, feed, comments = [], [], []
     for t in topics.items:
         (feed if t.posts else comments).extend(rows[t.id])
         for r in rows[t.id]:
@@ -60,8 +60,9 @@ def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[Ch
                 m["j"] = 1
             if is_reply(r, t.id):
                 m["r"] = r.reply_author
-            msgs.append(m)
-    msgs.sort(key=lambda m: m["t"])
+            stamped.append((r.date, m))
+    # by the stored UTC time, not "HH:MM": the night after midnight comes last
+    msgs = [m for _, m in sorted(stamped, key=lambda x: x[0])]
 
     seen = Counter(c.lstrip("$").upper() for m in msgs for c in set(CAPS.findall(m["x"])))
     candidates = {o["ticker"] for o in summary["operaciones"]} | set(ALIASES)
@@ -74,6 +75,7 @@ def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[Ch
         **_dates(day),
         "s": summary,
         "k": {"feed": len(feed), "comments": len(comments), "people": people},
+        "h0": DAY_START.hour,  # the hour the day's charts start at
         "com": _hours(comments, topics.tz),
         "feed": _hours(feed, topics.tz),
         "ticks": ticks,
