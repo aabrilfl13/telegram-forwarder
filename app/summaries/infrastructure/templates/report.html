@@ -675,6 +675,15 @@
       .days .meta {
         margin: 0;
       }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+      }
       .dnav {
         display: flex;
         flex-wrap: wrap;
@@ -904,7 +913,10 @@
   <body>
     <main>
       <nav class="days" aria-label="Días del informe">
-        <span class="meta">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
+        <div class="brand">
+          <img src="/static/icon.webp" alt="" width="40" height="40" />
+          <span class="meta">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
+        </div>
         <div class="dnav">
           <div id="days" class="dlist"></div>
           <button type="button" class="chip" id="alldays" hidden>Todos los días</button>
