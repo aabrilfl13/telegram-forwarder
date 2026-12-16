@@ -53,6 +53,23 @@ def test_report_has_counts_hours_and_ticker_mentions():
     assert day["msgs"][0] == {"t": "11:00", "a": "Autor", "x": "Compro ORCL a 180", "j": 1}
 
 
+def test_report_day_keeps_the_night_after_midnight_last():
+    repo = FakeRepo(
+        {
+            2: [
+                chat(1, "2026-12-14 03:59:00", "aún del domingo"),
+                chat(2, "2026-12-14 09:00:00", "buenos días"),
+                chat(3, "2026-12-15 01:30:00", "de madrugada"),
+                chat(4, "2026-12-15 04:00:00", "ya es martes"),
+            ]
+        }
+    )
+    repo.saved = {"2026-12-14": SUMMARY}
+    [day] = asyncio.run(DailySummaries(repo, [], TOPICS).report(days=1))["days"]
+    assert [m["t"] for m in day["msgs"]] == ["10:00", "02:30"]
+    assert day["h0"] == 5 and day["com"][2] == 1
+
+
 def test_report_is_none_without_summaries():
     assert asyncio.run(DailySummaries(FakeRepo(), [], TOPICS).report(7)) is None
 

@@ -898,7 +898,7 @@
   <body>
     <main>
       <nav class="days" aria-label="Días del informe">
-        <span class="meta">Resumen diario · hora de Madrid</span>
+        <span class="meta">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
         <div class="dnav">
           <div id="days" class="dlist"></div>
           <button type="button" class="chip" id="alldays" hidden>Todos los días</button>
@@ -1137,11 +1137,13 @@
             .join("");
           const opH = s.operaciones.map((o) => parseInt(o.hora, 10)).filter((h) => h >= 0 && h < 24);
           const max = Math.max(1, ...d.com);
+          // the day starts at d.h0 (e.g. 5 h), so the hours after midnight close the chart
+          const hours = Array.from({ length: 24 }, (_, i) => (i + (d.h0 || 0)) % 24);
           $("cols").innerHTML = d.com.some((n) => n)
-            ? d.com
+            ? hours
                 .map(
-                  (n, h) =>
-                    `<button type="button" data-h="${h}" class="col${opH.includes(h) ? " hot" : ""}" aria-label="${h} h: ${n} comentarios, ${d.feed[h]} mensajes del analista"><i style="height:${(n / max) * 100}%"></i><span class="tip">${h} h · ${n} comentarios · ${d.feed[h]} del analista</span></button>`,
+                  (h) =>
+                    `<button type="button" data-h="${h}" class="col${opH.includes(h) ? " hot" : ""}" aria-label="${h} h: ${d.com[h]} comentarios, ${d.feed[h]} mensajes del analista"><i style="height:${(d.com[h] / max) * 100}%"></i><span class="tip">${h} h · ${d.com[h]} comentarios · ${d.feed[h]} del analista</span></button>`,
                 )
                 .join("")
             : '<p class="cap">No hubo comentarios este día.</p>';
@@ -1156,8 +1158,8 @@
               .map(([h, v]) => `<span><b>${h} h</b> ${esc(v.join(", "))}</span>`)
               .join("") +
             (d.com[peak] ? `<span><b>${peak} h</b> pico del chat (${num(d.com[peak])} comentarios)</span>` : "");
-          $("htab").tBodies[0].innerHTML = d.com
-            .map((n, h) => `<tr><td>${h} h</td><td>${n}</td><td>${d.feed[h]}</td></tr>`)
+          $("htab").tBodies[0].innerHTML = hours
+            .map((h) => `<tr><td>${h} h</td><td>${d.com[h]}</td><td>${d.feed[h]}</td></tr>`)
             .join("");
           const tag = { compra: "buy", venta: "sell" };
           $("oplist").innerHTML = s.operaciones.length
