@@ -1,6 +1,7 @@
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -23,7 +24,8 @@ TOPICS_FILE = Path(os.getenv("SUMMARY_TOPICS_FILE", Path(__file__).parents[2] / 
 
 
 def topics_from_env(path: Path = TOPICS_FILE) -> Topics:
-    """The topics in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC` env vars."""
+    """The topics in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC` env vars.
+    The day starts at `SUMMARY_DAY_START_HOUR` (default 5) in `SUMMARY_TZ`."""
     if path.exists():
         items = tuple(
             Topic(int(e["topic"]), e.get("name", ""), e.get("kind", "chat"), e.get("strategy", ""))
@@ -36,7 +38,8 @@ def topics_from_env(path: Path = TOPICS_FILE) -> Topics:
             Topic(int(os.environ["SUMMARY_FEED_TOPIC"]), "Canal del analista", "posts"),
             Topic(int(os.environ["SUMMARY_COMMENTS_TOPIC"]), "Comentarios", "chat"),
         )
-    return Topics(items, ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")))
+    day_start = time(int(os.getenv("SUMMARY_DAY_START_HOUR", "5")))  # 0 to 23, local time
+    return Topics(items, ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")), day_start)
 
 
 def models_from_env() -> list[SummaryModel]:

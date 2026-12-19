@@ -915,7 +915,7 @@
       <nav class="days" aria-label="Días del informe">
         <div class="brand">
           <img src="/static/icon.webp" alt="" width="40" height="40" />
-          <span class="meta">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
+          <span class="meta" id="span">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
         </div>
         <div class="dnav">
           <div id="days" class="dlist"></div>
@@ -941,7 +941,7 @@
             En rojo, las horas con operaciones del analista. Pulsa una barra para leer los mensajes de esa hora.
           </p>
           <div class="cols" id="cols"></div>
-          <div class="axis" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span></div>
+          <div class="axis" id="axis" aria-hidden="true"></div>
           <div class="notes" id="notes"></div>
           <details>
             <summary>Ver la tabla por hora</summary>
@@ -1146,6 +1146,7 @@
           $("title").innerHTML =
             `Ánimo <span class="${neg(s.animo) ? "" : "calm"}">${esc(s.animo)}</span>: ${esc(s.titular)}`;
           $("lead").innerHTML = rich(s.entradilla);
+          $("span").textContent = `Resumen diario · de ${d.h0} h a ${d.h0} h, hora de Madrid`;
           $("kpis").innerHTML = [
             [d.k.feed, "mensajes del analista"],
             [d.k.comments, "comentarios"],
@@ -1176,6 +1177,7 @@
               .map(([h, v]) => `<span><b>${h} h</b> ${esc(v.join(", "))}</span>`)
               .join("") +
             (d.com[peak] ? `<span><b>${peak} h</b> pico del chat (${num(d.com[peak])} comentarios)</span>` : "");
+          $("axis").innerHTML = [0, 6, 12, 18].map((i) => `<span>${hours[i]} h</span>`).join("");
           $("htab").tBodies[0].innerHTML = hours
             .map((h) => `<tr><td>${h} h</td><td>${d.com[h]}</td><td>${d.feed[h]}</td></tr>`)
             .join("");
