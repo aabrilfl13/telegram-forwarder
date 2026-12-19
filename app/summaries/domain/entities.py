@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from datetime import time
 from zoneinfo import ZoneInfo
 
 
@@ -45,10 +46,11 @@ class Topic:
 
 @dataclass(frozen=True)
 class Topics:
-    """The topics summarized together, and the time zone of a "day"."""
+    """The topics summarized together, and the time zone and start hour of a "day"."""
 
     items: tuple[Topic, ...]
     tz: ZoneInfo
+    day_start: time = time(5)  # a "day" runs from this local time to the same time the next day
 
     def named(self, names: dict[int, str]) -> "Topics":
         """The same topics with their current titles from `names`; else the configured name, else the id."""

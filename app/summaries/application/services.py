@@ -20,7 +20,7 @@ class DailySummaries:
         self.topics = topics
 
     async def _day(self, day: date) -> dict[int, list[ChatMessage]]:
-        start, end = utc_bounds(day, self.topics.tz)
+        start, end = utc_bounds(day, self.topics.tz, self.topics.day_start)
         return {t.id: await self.repo.messages(t.id, start, end) for t in self.topics.items}
 
     async def digest(self, day: date) -> tuple[str, dict[str, int]]:
@@ -62,6 +62,6 @@ class DailySummaries:
         out = []
         for d in picked:
             day = date.fromisoformat(d)
-            people = await self.repo.people(self.topics.chats, *utc_bounds(day, self.topics.tz))
+            people = await self.repo.people(self.topics.chats, *utc_bounds(day, self.topics.tz, self.topics.day_start))
             out.append(day_report(day, stored[d], self.topics, await self._day(day), people))
         return {"days": out, "all": [day_entry(date.fromisoformat(d), stored[d]) for d in every]}

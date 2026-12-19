@@ -5,7 +5,7 @@ from collections import Counter
 from datetime import date
 from zoneinfo import ZoneInfo
 
-from summaries.domain.digest import CAPS, DAY_START, NOT_TICKERS, is_reply, local_hm
+from summaries.domain.digest import CAPS, NOT_TICKERS, is_reply, local_hm
 from summaries.domain.entities import ChatMessage, Topics
 
 # Names the chat uses instead of the ticker. Tickers of 1-2 letters match only in capitals.
@@ -75,7 +75,7 @@ def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[Ch
         **_dates(day),
         "s": summary,
         "k": {"feed": len(feed), "comments": len(comments), "people": people},
-        "h0": DAY_START.hour,  # the hour the day's charts start at
+        "h0": topics.day_start.hour,  # the hour the day's charts start at
         "com": _hours(comments, topics.tz),
         "feed": _hours(feed, topics.tz),
         "ticks": ticks,

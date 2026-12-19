@@ -5,11 +5,13 @@ TZ = TOPICS.tz
 
 
 def test_day_runs_from_5_to_5_local_in_utc():
-    from datetime import date
+    from datetime import date, time
 
-    assert utc_bounds(date(2026, 12, 14), TZ) == ("2026-12-14 04:00:00", "2026-12-15 04:00:00")
+    assert utc_bounds(date(2026, 12, 14), TZ, time(5)) == ("2026-12-14 04:00:00", "2026-12-15 04:00:00")
     # the night summer time ends is 25 hours long
-    assert utc_bounds(date(2026, 10, 24), TZ) == ("2026-10-24 03:00:00", "2026-10-25 04:00:00")
+    assert utc_bounds(date(2026, 10, 24), TZ, time(5)) == ("2026-10-24 03:00:00", "2026-10-25 04:00:00")
+    # another start hour, as `SUMMARY_DAY_START_HOUR` sets it
+    assert utc_bounds(date(2026, 12, 14), TZ, time(8)) == ("2026-12-14 07:00:00", "2026-12-15 07:00:00")
 
 
 def test_render_merges_runs_and_marks_only_real_replies():
