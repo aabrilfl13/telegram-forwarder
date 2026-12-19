@@ -915,7 +915,7 @@
       <nav class="days" aria-label="Días del informe">
         <div class="brand">
           <img src="/static/icon.webp" alt="" width="40" height="40" />
-          <span class="meta">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
+          <span class="meta" id="span">Resumen diario · de 5 h a 5 h, hora de Madrid</span>
         </div>
         <div class="dnav">
           <div id="days" class="dlist"></div>
@@ -1146,6 +1146,7 @@
           $("title").innerHTML =
             `Ánimo <span class="${neg(s.animo) ? "" : "calm"}">${esc(s.animo)}</span>: ${esc(s.titular)}`;
           $("lead").innerHTML = rich(s.entradilla);
+          $("span").textContent = `Resumen diario · de ${d.h0} h a ${d.h0} h, hora de Madrid`;
           $("kpis").innerHTML = [
             [d.k.feed, "mensajes del analista"],
             [d.k.comments, "comentarios"],
