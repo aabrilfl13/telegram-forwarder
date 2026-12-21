@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="/static/apple-touch-icon.png" sizes="180x180" />
     <meta
       name="claude:search"
-      content="Resumen diario de un día de un grupo de Telegram de inversión en bolsa: operaciones del analista, ánimo del chat, volumen de comentarios por hora y tickers más mencionados. Página de una sola vista con tipografía suiza en blanco, negro y rojo, barras simples y una línea de tiempo de operaciones. Un modal permite leer y filtrar los mensajes del día por valor, hora o texto. Se parece a un parte diario o un informe de mercado de periódico."
+      content="Resumen diario de un día de un grupo de Telegram de inversión en bolsa. Arriba, el ánimo del día y un tablero de un vistazo con cinco columnas: comprar, mantener, vender, en riesgo y vigilar; cada valor se despliega con niveles, motivo y fuentes. Pestañas por horizonte (todo y los que se configuren) con la foto y la actividad de sus analistas. Debajo, detalles plegables: cifras destacadas, temas, valores más comentados, comentarios por hora y gráficas. Tipografía suiza en blanco, negro y rojo; un modal permite leer y filtrar los mensajes del día."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -80,13 +80,6 @@
         font-size: 14px;
         margin-bottom: 14px;
       }
-      .hero {
-        display: grid;
-        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-        gap: 32px;
-        border-top: 8px solid var(--ink);
-        padding-top: 18px;
-      }
       .hero h1 span {
         color: var(--red);
       }
@@ -94,25 +87,6 @@
         font-size: 17px;
         max-width: 60ch;
         margin-top: 14px;
-      }
-      .kpis {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 28px;
-        margin-top: 20px;
-      }
-      .kpis div {
-        font-size: 14px;
-        color: var(--mute);
-      }
-      .kpis b {
-        display: block;
-        font-size: 32px;
-        font-stretch: 112%;
-        font-weight: 800;
-        color: var(--ink);
-        line-height: 1.1;
-        font-variant-numeric: tabular-nums;
       }
       .chart {
         display: flex;
@@ -216,12 +190,6 @@
         outline: 2px solid var(--red);
         outline-offset: 2px;
       }
-      .grid {
-        display: grid;
-        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-        gap: 40px;
-        margin-top: 40px;
-      }
       ol {
         list-style: none;
         margin: 0;
@@ -273,43 +241,6 @@
         color: var(--mute);
         font-size: 14px;
         margin-top: 2px;
-      }
-      .acts {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-        gap: 0 32px;
-      }
-      .acts h3 {
-        margin: 16px 0 0;
-        font-size: 13px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--mute);
-      }
-      .ac {
-        padding: 10px 0;
-        border-bottom: 1px solid var(--rule);
-        font-size: 15px;
-      }
-      .ac h4 {
-        margin: 0;
-        font-size: 17px;
-        font-weight: 600;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 10px;
-        align-items: baseline;
-      }
-      .ac .re {
-        color: var(--mute);
-        font-size: 14px;
-        margin-top: 2px;
-      }
-      .side {
-        display: flex;
-        flex-direction: column;
-        gap: 36px;
       }
       .rows {
         display: grid;
@@ -637,10 +568,6 @@
         color: var(--mute);
       }
       @media (max-width: 820px) {
-        .hero,
-        .grid {
-          grid-template-columns: minmax(0, 1fr);
-        }
         .cols {
           height: 170px;
         }
@@ -908,6 +835,279 @@
           max-height: none;
         }
       }
+      .hero {
+        border-top: 8px solid var(--ink);
+        padding-top: 18px;
+      }
+      .kline {
+        font-size: 15px;
+        color: var(--mute);
+        margin-top: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .kline b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .glance {
+        margin-top: 36px;
+      }
+      /* Tabs: a row of horizons under a heavy rule, the chosen one in solid ink. */
+      .tabs {
+        display: flex;
+        gap: 0;
+        overflow-x: auto;
+        border-bottom: 4px solid var(--ink);
+        margin-bottom: 20px;
+        scrollbar-width: thin;
+      }
+      .tabs button {
+        flex: none;
+        min-height: 48px;
+        padding: 8px 18px;
+        border: 0;
+        background: none;
+        font-size: 16px;
+        font-weight: 600;
+        border-radius: 3px 3px 0 0;
+      }
+      .tabs button:hover {
+        background: var(--rule);
+      }
+      .tabs button[aria-selected="true"] {
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .tabs button:focus-visible,
+      .who:focus-visible,
+      .pick summary:focus-visible,
+      .more > summary:focus-visible {
+        outline: 2px solid var(--red);
+        outline-offset: 2px;
+      }
+      .people {
+        list-style: none;
+        margin: 0 0 24px;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 28px;
+      }
+      .who {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 56px;
+        padding: 4px 8px 4px 0;
+        border: 0;
+        background: none;
+        text-align: start;
+        border-radius: 3px;
+      }
+      .who:hover b {
+        color: var(--red);
+      }
+      .who img,
+      .who .ini {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        flex: none;
+        object-fit: cover;
+        background: var(--rule);
+      }
+      .who .ini {
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-stretch: 112%;
+        font-size: 18px;
+      }
+      .who b {
+        display: block;
+        font-size: 16px;
+        line-height: 1.2;
+      }
+      .who small {
+        display: block;
+        font-size: 13px;
+        color: var(--mute);
+        font-variant-numeric: tabular-nums;
+      }
+      /* The board: five lanes read left to right, from what to buy to what to watch. */
+      .board {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0 20px;
+      }
+      .lane h3 {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0;
+        padding-top: 8px;
+        border-top: 4px solid var(--ink);
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .lane.hot h3 {
+        border-top-color: var(--red);
+      }
+      .lane h3 span {
+        font-size: 30px;
+        font-weight: 800;
+        font-stretch: 112%;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+      .lane.hot h3 span {
+        color: var(--red);
+      }
+      .lane ul {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0;
+      }
+      .lane .none {
+        font-size: 14px;
+        color: var(--mute);
+        padding: 8px 0;
+      }
+      .pick {
+        border-bottom: 1px solid var(--rule);
+        margin: 0;
+        font-size: 14px;
+      }
+      .pick summary {
+        list-style: none;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 8px;
+        align-items: baseline;
+        padding: 8px 0;
+        min-height: 44px;
+        color: var(--ink);
+      }
+      .pick summary::-webkit-details-marker {
+        display: none;
+      }
+      .pick summary b {
+        font-size: 22px;
+        font-weight: 800;
+        font-stretch: 112%;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+      }
+      .pick summary svg {
+        width: 14px;
+        height: 14px;
+        transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .pick[open] summary svg {
+        transform: rotate(180deg);
+      }
+      .pick summary small {
+        grid-column: 1/-1;
+        color: var(--mute);
+        font-size: 13px;
+      }
+      .pick summary small i {
+        font-style: normal;
+        font-weight: 600;
+        color: var(--red);
+      }
+      .pick summary:hover b {
+        color: var(--red);
+      }
+      .pick > div {
+        padding: 0 0 12px;
+        display: grid;
+        gap: 6px;
+      }
+      .pick .lv {
+        font-weight: 600;
+      }
+      .pick .re {
+        color: var(--mute);
+        font-size: 13px;
+      }
+      .pick .go {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 16px;
+      }
+      .pick .see {
+        margin: 0;
+      }
+      .pick .see.tk {
+        border-bottom: 0;
+      }
+      .details {
+        margin-top: 48px;
+      }
+      .more {
+        border-top: 1px solid var(--rule);
+        margin: 0;
+        font-size: 16px;
+      }
+      .more:last-of-type {
+        border-bottom: 1px solid var(--rule);
+      }
+      .more > summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        min-height: 52px;
+        list-style: none;
+        color: var(--ink);
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .more > summary::-webkit-details-marker {
+        display: none;
+      }
+      .more > summary small {
+        font-weight: 400;
+        color: var(--mute);
+        font-size: 14px;
+        margin-left: auto;
+      }
+      .more > summary svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .more[open] > summary svg {
+        transform: rotate(180deg);
+      }
+      .more > summary:hover {
+        color: var(--red);
+      }
+      .more > .in {
+        padding: 4px 0 28px;
+      }
+      @media (max-width: 600px) {
+        .people {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px 12px;
+        }
+        .who img,
+        .who .ini {
+          width: 40px;
+          height: 40px;
+          font-size: 15px;
+        }
+      }
+      @media (max-width: 1000px) {
+        .board {
+          grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+          gap: 20px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -928,62 +1128,44 @@
       </nav>
 
       <header class="hero">
-        <div>
-          <p class="meta" id="date"></p>
-          <h1 id="title"></h1>
-          <p class="lead" id="lead"></p>
-          <div class="kpis" id="kpis"></div>
-          <button type="button" class="open" data-f="Todos">Leer los mensajes del día</button>
-        </div>
-        <section class="chart" aria-labelledby="vol">
-          <h2 id="vol">Comentarios por hora</h2>
-          <p class="cap">
-            En rojo, las horas con operaciones del analista. Pulsa una barra para leer los mensajes de esa hora.
-          </p>
-          <div class="cols" id="cols"></div>
-          <div class="axis" id="axis" aria-hidden="true"></div>
-          <div class="notes" id="notes"></div>
-          <details>
-            <summary>Ver la tabla por hora</summary>
-            <div class="scroll">
-              <table id="htab">
-                <thead>
-                  <tr>
-                    <th>Hora</th>
-                    <th>Comentarios</th>
-                    <th>Mensajes del analista</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </div>
-          </details>
-        </section>
+        <p class="meta" id="date"></p>
+        <h1 id="title"></h1>
+        <p class="lead" id="lead"></p>
+        <p class="kline" id="kpis"></p>
+        <button type="button" class="open" data-f="Todos">Leer los mensajes del día</button>
       </header>
 
-      <section aria-labelledby="act" id="actsec" style="margin-top: 40px">
-        <h2 id="act">Cómo actuar</h2>
-        <p class="src">Lo que proponen los mensajes del día, por estrategia. Es un resumen, no una recomendación.</p>
-        <div class="acts" id="acts"></div>
-        <div id="cxsec">
-          <h3 class="meta" style="margin-top: 24px">Temas conectados</h3>
-          <ul class="topics" id="cx"></ul>
+      <section class="glance" aria-labelledby="gl">
+        <h2 id="gl">De un vistazo</h2>
+        <p class="src" style="margin: -6px 0 16px">
+          Lo que proponen los mensajes del día. Es un resumen, no una recomendación. Pulsa un valor para ver el porqué.
+        </p>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Horizonte"></div>
+        <div id="panel" role="tabpanel" aria-labelledby="gl">
+          <ul class="people" id="people"></ul>
+          <div class="board" id="board"></div>
+          <details class="more" id="opsec" style="margin-top: 28px">
+            <summary>
+              <span id="ops">Lo que hizo el analista</span><small id="opn"></small
+              ><svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+              </svg>
+            </summary>
+            <div class="in"><ol id="oplist"></ol></div>
+          </details>
         </div>
       </section>
 
-      <div class="grid">
-        <section aria-labelledby="ops">
-          <h2 id="ops">Lo que hizo el analista</h2>
-          <ol id="oplist"></ol>
-        </section>
-        <div class="side">
-          <section aria-labelledby="tk">
-            <h2 id="tk">Lo más comentado</h2>
-            <div class="rows" id="ticks"></div>
-            <p class="src">Mensajes del día (chat y analista) que nombran cada valor. Pulsa uno para leerlos.</p>
-          </section>
-          <section aria-labelledby="hl" id="hlsec">
-            <h2 id="hl"></h2>
+      <section class="details" aria-labelledby="dt">
+        <h2 id="dt">Detalles del día</h2>
+        <details class="more" id="hlsec">
+          <summary>
+            <span id="hl"></span
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in">
             <div class="scroll">
               <table>
                 <thead>
@@ -997,22 +1179,84 @@
               </table>
             </div>
             <p class="src" id="hlsrc"></p>
-          </section>
-        </div>
-      </div>
-
-      <section aria-labelledby="gr" style="margin-top: 40px">
-        <h2 id="gr">Gráficas</h2>
-        <div class="charts" id="charts"></div>
-        <p class="src">
-          Última sesión de los valores del día, actualizada cada minuto. Pulsa un valor para ampliar la gráfica. Los
-          importes en otra moneda se convierten al cambio actual.
-        </p>
-      </section>
-
-      <section aria-labelledby="tp" style="margin-top: 40px">
-        <h2 id="tp">De qué se habló</h2>
-        <ul class="topics" id="topics"></ul>
+          </div>
+        </details>
+        <details class="more" id="cxsec">
+          <summary>
+            <span>Temas conectados</span><small id="cxn"></small
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in"><ul class="topics" id="cx"></ul></div>
+        </details>
+        <details class="more">
+          <summary>
+            <span>De qué se habló</span><small id="tpn"></small
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in"><ul class="topics" id="topics"></ul></div>
+        </details>
+        <details class="more">
+          <summary>
+            <span id="tk">Lo más comentado</span
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in">
+            <div class="rows" id="ticks"></div>
+            <p class="src">Mensajes del día (chat y analista) que nombran cada valor. Pulsa uno para leerlos.</p>
+          </div>
+        </details>
+        <details class="more">
+          <summary>
+            <span id="vol">Comentarios por hora</span
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in chart">
+            <p class="cap">
+              En rojo, las horas con operaciones del analista. Pulsa una barra para leer los mensajes de esa hora.
+            </p>
+            <div class="cols" id="cols"></div>
+            <div class="axis" id="axis" aria-hidden="true"></div>
+            <div class="notes" id="notes"></div>
+            <details>
+              <summary>Ver la tabla por hora</summary>
+              <div class="scroll">
+                <table id="htab">
+                  <thead>
+                    <tr>
+                      <th>Hora</th>
+                      <th>Comentarios</th>
+                      <th>Mensajes del analista</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+        </details>
+        <details class="more" id="grsec">
+          <summary>
+            <span>Gráficas de los valores del día</span
+            ><svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+          </summary>
+          <div class="in">
+            <div class="charts" id="charts"></div>
+            <p class="src">
+              Última sesión de cada valor, actualizada cada minuto. Pulsa un valor para ampliar la gráfica. Los importes
+              en otra moneda se convierten al cambio actual.
+            </p>
+          </div>
+        </details>
       </section>
 
       <dialog id="ad" aria-labelledby="at">
@@ -1135,6 +1379,124 @@
         });
         $("aclose").addEventListener("click", () => $("ad").close());
 
+        // Storage can throw (private mode, blocked cookies); then the choice lasts only this visit.
+        const store = (k, v) => {
+          try {
+            return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v);
+          } catch {}
+        };
+        // Tabs: "Todo" plus one per configured horizon; the choice survives a change of day.
+        let tab = store("tab") || "Todo";
+        const tabs = () => [{ name: "Todo" }, ...(d.tabs || [])];
+        const cur_tab = () => tabs().find((t) => t.name == tab) || tabs()[0];
+        function drawTabs() {
+          const ts = tabs();
+          $("tabs").hidden = ts.length < 2;
+          $("tabs").innerHTML = ts
+            .map(
+              (t) =>
+                `<button type="button" role="tab" data-tab="${esc(t.name)}" aria-selected="${t.name == cur_tab().name}" tabindex="${t.name == cur_tab().name ? 0 : -1}">${esc(t.name)}</button>`,
+            )
+            .join("");
+        }
+        const LANES = [
+          ["Comprar", ["comprar"]],
+          ["Mantener", ["mantener"]],
+          ["Vender", ["vender"], 1],
+          ["En riesgo", ["riesgo", "evitar"], 1],
+          ["Vigilar", ["vigilar"]],
+        ];
+        const CH =
+          '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+        const initials = (n) =>
+          n
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0].toUpperCase())
+            .join("");
+        const isTk = (t) => /^[A-Z0-9.]{1,10}$/.test(t);
+        function pick(a, i, all) {
+          const where = all
+            ? (d.tabs || [])
+                .filter((t) => t.acts.includes(i))
+                .map((t) => t.name)
+                .join(", ") || a.estrategia
+            : "";
+          const meta = [a.accion == "evitar" ? "<i>evitar</i>" : "", esc(where), `consenso ${esc(a.consenso)}`]
+            .filter(Boolean)
+            .join(" · ");
+          const go = [
+            isTk(a.ticker) ? tkBtn(a.ticker, "Ver la gráfica").replace('class="tk', 'class="see tk') : "",
+            alias[a.ticker]
+              ? `<button type="button" class="see" data-f="${esc(a.ticker)}">Leer los mensajes</button>`
+              : "",
+          ].join("");
+          return `<li><details class="pick"><summary><b>${esc(a.ticker == "-" ? "Mercado" : a.ticker)}</b>${CH}<small>${meta}</small></summary><div>${a.niveles ? `<p class="lv">${esc(a.niveles)}</p>` : ""}<p>${rich(a.motivo)}</p><p class="re">Según ${esc((a.fuentes || []).join(", ") || "los mensajes")}</p>${go ? `<p class="go">${go}</p>` : ""}</div></details></li>`;
+        }
+        function panel() {
+          const s = d.s,
+            t = cur_tab(),
+            all = t.name == "Todo",
+            acts = s.acciones || [];
+          const seen = new Set();
+          const people = (all ? (d.tabs || []).flatMap((x) => x.analysts) : t.analysts).filter(
+            (p) => !seen.has(p.id) && seen.add(p.id),
+          );
+          $("people").hidden = !people.length;
+          $("people").innerHTML = people
+            .map(
+              (p) =>
+                `<li><button type="button" class="who" data-who="${esc(p.name)}" aria-label="Leer los mensajes de ${esc(p.name)}">${p.photo ? `<img src="avatar/${p.id}" alt="" width="52" height="52" loading="lazy" />` : `<span class="ini" aria-hidden="true">${esc(initials(p.name))}</span>`}<span><b>${esc(p.name)}</b><small>${p.n ? `${num(p.n)} mensajes hoy` : "Sin mensajes hoy"}</small></span></button></li>`,
+            )
+            .join("");
+          const idx = all ? acts.map((_, i) => i) : t.acts;
+          $("board").innerHTML = LANES.map(([name, kinds, hot]) => {
+            const items = idx.filter((i) => kinds.includes(acts[i].accion));
+            return `<section class="lane${hot && items.length ? " hot" : ""}" aria-label="${name}: ${items.length}"><h3>${name}<span>${items.length}</span></h3>${items.length ? `<ul>${items.map((i) => pick(acts[i], i, all)).join("")}</ul>` : '<p class="none">Nada hoy</p>'}</section>`;
+          }).join("");
+          const tag = { compra: "buy", venta: "sell" };
+          const ops = all ? s.operaciones : t.ops.map((i) => s.operaciones[i]);
+          $("opn").textContent = ops.length;
+          $("oplist").innerHTML = ops.length
+            ? ops
+                .map(
+                  (o) =>
+                    `<li class="op"><time>${esc(o.hora)}</time><div><h3>${isTk(o.ticker) ? tkBtn(o.ticker, esc(o.ticker)) : esc(o.ticker)}<span class="tag ${tag[o.accion] || ""}">${esc(o.accion)}</span></h3><p>${rich(o.detalle)}</p><p class="re">${o.tema ? `${esc(o.tema)} · ` : ""}Chat: ${esc(o.reaccion)}</p>${alias[o.ticker] ? `<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>` : ""}</div></li>`,
+                )
+                .join("")
+            : `<li class="op"><p>${all ? "El analista no publicó operaciones este día." : "Ninguna operación de este horizonte hoy."}</p></li>`;
+        }
+        function choose(name, focus) {
+          tab = name;
+          store("tab", name);
+          drawTabs();
+          panel();
+          if (focus) $("tabs").querySelector('[aria-selected="true"]').focus();
+        }
+        $("tabs").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-tab]");
+          if (b) choose(b.dataset.tab, true);
+        });
+        $("tabs").addEventListener("keydown", (e) => {
+          const ts = tabs().map((t) => t.name),
+            i = ts.indexOf(cur_tab().name);
+          const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ts.length - 1 }[e.key];
+          if (j == null) return;
+          e.preventDefault();
+          choose(ts[(j + ts.length) % ts.length], true);
+        });
+        $("people").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-who]");
+          if (!b) return;
+          f = null;
+          hr = null;
+          sync();
+          $("q").value = b.dataset.who;
+          draw();
+          $("dlg").showModal();
+          $("mlist").parentElement.scrollTop = 0;
+        });
         function show(day) {
           d = D.days.find((x) => x.day == day) || D.days[0];
           const s = d.s;
@@ -1152,8 +1514,8 @@
             [d.k.comments, "comentarios"],
             [d.k.people, "personas comentando"],
           ]
-            .map((k) => `<div><b>${num(k[0])}</b>${k[1]}</div>`)
-            .join("");
+            .map((k) => `<b>${num(k[0])}</b> ${k[1]}`)
+            .join(" · ");
           const opH = s.operaciones.map((o) => parseInt(o.hora, 10)).filter((h) => h >= 0 && h < 24);
           const max = Math.max(1, ...d.com);
           // the day starts at d.h0 (e.g. 5 h), so the hours after midnight close the chart
@@ -1181,33 +1543,11 @@
           $("htab").tBodies[0].innerHTML = hours
             .map((h) => `<tr><td>${h} h</td><td>${d.com[h]}</td><td>${d.feed[h]}</td></tr>`)
             .join("");
-          const tag = { compra: "buy", venta: "sell" };
-          $("oplist").innerHTML = s.operaciones.length
-            ? s.operaciones
-                .map(
-                  (o) =>
-                    `<li class="op"><time>${esc(o.hora)}</time><div><h3>${/^[A-Z0-9.]{1,10}$/.test(o.ticker) ? tkBtn(o.ticker, esc(o.ticker)) : esc(o.ticker)}<span class="tag ${tag[o.accion] || ""}">${esc(o.accion)}</span></h3><p>${rich(o.detalle)}</p><p class="re">${o.tema ? `${esc(o.tema)} · ` : ""}Chat: ${esc(o.reaccion)}</p>${alias[o.ticker] ? `<button type="button" class="see" data-f="${esc(o.ticker)}">Ver mensajes sobre ${esc(o.ticker)}</button>` : ""}</div></li>`,
-                )
-                .join("")
-            : '<li class="op"><p>El analista no publicó operaciones este día.</p></li>';
-          const acts = s.acciones || [],
-            cx = s.conexiones || [],
-            byS = {};
-          acts.forEach((a) => (byS[a.estrategia] = byS[a.estrategia] || []).push(a));
-          const atag = { comprar: "buy", vender: "sell" };
-          $("actsec").hidden = !acts.length && !cx.length;
-          $("acts").innerHTML = Object.entries(byS)
-            .map(
-              ([k, v]) =>
-                `<div><h3>${esc(k)}</h3><ol>${v
-                  .map(
-                    (a) =>
-                      `<li class="ac"><h4>${/^[A-Z0-9.]{1,10}$/.test(a.ticker) ? tkBtn(a.ticker, esc(a.ticker)) : esc(a.ticker)}<span class="tag ${atag[a.accion] || ""}">${esc(a.accion)}</span></h4>${a.niveles ? `<p>${esc(a.niveles)}</p>` : ""}<p>${rich(a.motivo)}</p><p class="re">${esc(a.fuentes.join(", "))} · consenso ${esc(a.consenso)}</p></li>`,
-                  )
-                  .join("")}</ol></div>`,
-            )
-            .join("");
+          const cx = s.conexiones || [];
+          drawTabs();
+          panel();
           $("cxsec").hidden = !cx.length;
+          $("cxn").textContent = cx.length;
           $("cx").innerHTML = cx
             .map((c) => `<li><b>${esc(c.temas.join(" · "))}</b><p>${rich(c.resumen)}</p></li>`)
             .join("");
@@ -1233,6 +1573,7 @@
               .join("");
             $("hlsrc").textContent = `Fuente: ${hl.fuente}. Sin verificar con la fuente oficial.`;
           }
+          $("tpn").textContent = s.temas.length;
           $("topics").innerHTML = s.temas
             .map(
               (t) =>
@@ -1300,7 +1641,8 @@
           if ($("ad").open) $("ad").close();
           show(x.day);
           sync();
-          drawCharts();
+          $("grsec").hidden = !chartTickers().length;
+          if ($("grsec").open) drawCharts();
         }
         document.addEventListener("click", (e) => {
           const b = e.target.closest("[data-f],[data-h]");
@@ -1346,12 +1688,6 @@
             g.close();
         });
 
-        // Storage can throw (private mode, blocked cookies); then the choice lasts only this visit.
-        const store = (k, v) => {
-          try {
-            return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v);
-          } catch {}
-        };
         let cur = store("cur") == "USD" ? "USD" : "EUR",
           qt = null;
         const qcache = {};
@@ -1419,7 +1755,6 @@
         }
         function drawCharts() {
           const ts = chartTickers();
-          $("charts").closest("section").hidden = !ts.length;
           $("charts").innerHTML = ts
             .map(
               (t) =>
@@ -1428,6 +1763,9 @@
             .join("");
           refreshCharts();
         }
+        $("grsec").addEventListener("toggle", () => {
+          if ($("grsec").open) drawCharts();
+        });
         function refreshCharts() {
           document.querySelectorAll(".qc").forEach((el) => {
             const t = el.dataset.t,
@@ -1486,7 +1824,7 @@
           cur = c.dataset.c;
           store("cur", cur);
           showCur();
-          drawCharts();
+          if ($("grsec").open) drawCharts();
           if ($("qd").open) drawModal();
         });
         const showCur = () =>
