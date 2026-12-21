@@ -3,10 +3,11 @@ import logging
 import re
 from datetime import date
 
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from quotes.domain.entities import Currency
 from quotes.domain.errors import SourceUnavailable, UnknownTicker
 from quotes.infrastructure.factory import quotes
+from shared.avatars import avatar_path
 from summaries.infrastructure.factory import daily_summaries
 from summaries.infrastructure.report_page import render_page
 
@@ -30,7 +31,21 @@ def report(request: HttpRequest) -> HttpResponse:
     data = asyncio.run(_report(days, pick))
     if data is None:
         return HttpResponse("Todavía no hay resúmenes diarios guardados.", content_type="text/plain; charset=utf-8")
+    for day in data["days"]:
+        for tab in day["tabs"]:
+            for a in tab["analysts"]:
+                a["photo"] = avatar_path(a["id"]).exists()
     return HttpResponse(render_page(data))
+
+
+def avatar(request: HttpRequest, user_id: int) -> FileResponse:
+    """The profile photo the listener saved for `user_id`."""
+    path = avatar_path(user_id)
+    if not path.exists():
+        raise Http404("Sin foto.")
+    response = FileResponse(path.open("rb"), content_type="image/jpeg")
+    response["Cache-Control"] = "max-age=86400"
+    return response
 
 
 def prices(request: HttpRequest, ticker: str) -> JsonResponse:
