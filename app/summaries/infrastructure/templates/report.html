@@ -731,6 +731,16 @@
       .tk.on {
         background: light-dark(#ffd9df, #5a1520);
       }
+      .lnk {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        overflow-wrap: anywhere;
+      }
+      .lnk:hover {
+        color: var(--red);
+      }
+      .lnk:focus-visible,
       .tk:focus-visible {
         outline: 2px solid var(--red);
         outline-offset: 2px;
@@ -1329,11 +1339,16 @@
           hr = null,
           shown = 100;
         const plain = (v) => esc(v);
+        // A web address up to the next space, without the punctuation that usually ends a sentence after it.
+        const URL_RE = /https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'»]/g;
+        // Links first, so a ticker inside an address does not cut it.
         function spans(text) {
-          const all = [];
+          const urls = [...text.matchAll(URL_RE)].map((m) => [m.index, m.index + m[0].length, null]);
+          const all = [...urls];
           for (const [t, re] of Object.entries(alias))
             for (const m of text.matchAll(new RegExp(re.source, re.flags + "g")))
-              if (m[0]) all.push([m.index, m.index + m[0].length, t]);
+              if (m[0] && !urls.some(([a, b]) => m.index < b && m.index + m[0].length > a))
+                all.push([m.index, m.index + m[0].length, t]);
           all.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
           let end = 0;
           return all.filter((x) => x[0] >= end && ((end = x[1]), true));
@@ -1344,7 +1359,12 @@
           let h = "",
             i = 0;
           for (const [a, b, t] of spans(text)) {
-            h += seg(text.slice(i, a)) + tkBtn(t, esc(text.slice(a, b)));
+            const part = text.slice(a, b);
+            h +=
+              seg(text.slice(i, a)) +
+              (t == null
+                ? `<a class="lnk" href="${esc(part)}" target="_blank" rel="noopener noreferrer">${esc(part)}</a>`
+                : tkBtn(t, esc(part)));
             i = b;
           }
           return h + seg(text.slice(i));
