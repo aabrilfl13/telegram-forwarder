@@ -13,6 +13,7 @@ class ChatMessage:
     reply_to_telegram_id: int | None
     author: str
     reply_author: str | None
+    user_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,26 @@ class Tab:
     name: str
     topics: tuple[int, ...]  # `telegram_topic_id`s
     analysts: tuple[str, ...] = ()  # Telegram username, user id or display name, as `Person.matches` reads them
+
+
+@dataclass(frozen=True)
+class Person:
+    """A Telegram user, as the report shows an analyst."""
+
+    id: int
+    username: str | None
+    first_name: str | None
+    last_name: str | None
+
+    @property
+    def name(self) -> str:
+        return " ".join(filter(None, (self.first_name, self.last_name))) or self.username or str(self.id)
+
+    def matches(self, key: str) -> bool:
+        """`key` is this user's id, `@username` or `username`, first name or full name, case ignored."""
+        k = key.strip().lstrip("@").casefold()
+        names = {str(self.id), self.username, self.first_name, self.name}
+        return k in {n.strip().casefold() for n in names if n}
 
 
 @dataclass(frozen=True)

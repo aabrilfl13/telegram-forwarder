@@ -6,7 +6,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from summaries.application.ports import SummaryRepository
-from summaries.domain.entities import ChatMessage, Usage
+from summaries.domain.entities import ChatMessage, Person, Usage
 
 SUMMARY_TYPE = "daily_summary"
 
@@ -25,7 +25,7 @@ class SqlAlchemySummaryRepository(SummaryRepository):
                     """
                     SELECT m.telegram_id, m.date, m.text, m.reply_to_telegram_id,
                            COALESCE(u.first_name, u.username, '?') AS author,
-                           COALESCE(ru.first_name, ru.username) AS reply_author
+                           COALESCE(ru.first_name, ru.username) AS reply_author, m.user_id
                     FROM messages m
                     JOIN topics t ON t.id = m.topic_id
                     LEFT JOIN telegram_users u ON u.id = m.user_id
@@ -50,6 +50,20 @@ class SqlAlchemySummaryRepository(SummaryRepository):
                 ).bindparams(bindparam("topics", expanding=True)),
                 {"topics": topics, "start": start, "end": end},
             )
+
+    async def users(self, keys: list[str]) -> list[Person]:
+        ids = [int(k) for k in keys if k.strip().isdigit()]
+        names = [k.strip().lstrip("@").lower() for k in keys]
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(
+                text(
+                    "SELECT id, username, first_name, last_name FROM telegram_users "
+                    "WHERE id IN :ids OR LOWER(username) IN :names OR LOWER(first_name) IN :names "
+                    "OR LOWER(first_name || ' ' || last_name) IN :names"
+                ).bindparams(bindparam("ids", expanding=True), bindparam("names", expanding=True)),
+                {"ids": ids, "names": names},
+            )
+            return [Person(*r) for r in rows.all()]
 
     async def topic_names(self, topics: list[int]) -> dict[int, str]:
         async with self.engine.connect() as conn:

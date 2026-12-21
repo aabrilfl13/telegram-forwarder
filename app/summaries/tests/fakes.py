@@ -2,7 +2,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from summaries.application.ports import SummaryModel, SummaryRepository
-from summaries.domain.entities import ChatMessage, Topic, Topics, Usage
+from summaries.domain.entities import ChatMessage, Person, Topic, Topics, Usage
 
 TOPICS = Topics((Topic(1, "Canal del analista", "posts"), Topic(2, "Comentarios", "chat")), ZoneInfo("Europe/Madrid"))
 SUMMARY = {
@@ -17,13 +17,22 @@ SUMMARY = {
 }
 
 
-def chat(id: int, date: str, text: str, author: str = "Ana", reply_to: int = 2, reply_author: str | None = None):
-    return ChatMessage(id, date, text, reply_to, author, reply_author)
+def chat(
+    id: int,
+    date: str,
+    text: str,
+    author: str = "Ana",
+    reply_to: int = 2,
+    reply_author: str | None = None,
+    user_id: int | None = None,
+):
+    return ChatMessage(id, date, text, reply_to, author, reply_author, user_id)
 
 
 class FakeRepo(SummaryRepository):
-    def __init__(self, by_topic: dict[int, list[ChatMessage]] | None = None) -> None:
+    def __init__(self, by_topic: dict[int, list[ChatMessage]] | None = None, people: list[Person] = ()) -> None:
         self.by_topic = by_topic or {}
+        self.persons = list(people)
         self.saved: dict[str, dict] = {}
 
     async def messages(self, topic: int, start: str, end: str) -> list[ChatMessage]:
@@ -31,6 +40,9 @@ class FakeRepo(SummaryRepository):
 
     async def people(self, topics: list[int], start: str, end: str) -> int:
         return len({m.author for t in topics for m in await self.messages(t, start, end)})
+
+    async def users(self, keys: list[str]) -> list[Person]:
+        return [p for p in self.persons if any(p.matches(k) for k in keys)]
 
     async def topic_names(self, topics: list[int]) -> dict[int, str]:
         return {}
