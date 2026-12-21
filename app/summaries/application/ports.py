@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import date
 
-from summaries.domain.entities import ChatMessage, Usage
+from summaries.domain.entities import ChatMessage, Person, Usage
 
 
 class SummaryModel(ABC):
@@ -27,6 +27,10 @@ class SummaryRepository(ABC):
     @abstractmethod
     async def people(self, topics: list[int], start: str, end: str) -> int:
         """How many different users wrote in any of these topics between two UTC times."""
+
+    @abstractmethod
+    async def users(self, keys: list[str]) -> list[Person]:
+        """The users whose id, username, first name or full name is one of `keys`, case ignored."""
 
     @abstractmethod
     async def topic_names(self, topics: list[int]) -> dict[int, str]:

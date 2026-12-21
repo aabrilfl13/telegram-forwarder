@@ -1,9 +1,11 @@
 import asyncio
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from summaries.application.services import DailySummaries
+from summaries.domain.entities import Person, Tab, Topic
 from summaries.domain.errors import NoMessages, NoSummary
 from summaries.tests.fakes import SUMMARY, TOPICS, FakeModel, FakeRepo, chat
 
@@ -84,3 +86,36 @@ def test_report_lists_every_day_and_adds_the_picked_one():
     assert data["all"][0]["short"] == "14 dic"
     unknown = asyncio.run(service.report(days=2, pick=date(2026, 1, 1)))
     assert [d["day"] for d in unknown["days"]] == ["2026-12-14", "2026-12-13"]
+
+
+def test_report_groups_actions_and_analysts_by_tab():
+    topics = replace(
+        TOPICS,
+        items=(Topic(1, "Alertas", "posts", "intradía"), Topic(2, "Charla", "chat")),
+        tabs=(Tab("Intradía", (1,), ("@ana", "Bea")), Tab("Largo", (9,), ("nadie",))),
+    )
+    repo = FakeRepo(
+        {1: [chat(1, "2026-12-14 10:00:00", "Compro ORCL", "Ana", 1, user_id=7)]},
+        [Person(7, "ana", "Ana", None), Person(8, None, "Bea", None)],
+    )
+    acts = [
+        {"estrategia": "intradía", "fuentes": []},
+        {"estrategia": "general", "fuentes": ["alertas"]},
+        {"estrategia": "general", "fuentes": ["Charla"]},
+    ]
+    repo.saved = {
+        "2026-12-14": {
+            **SUMMARY,
+            "acciones": acts,
+            "operaciones": [{"ticker": "ORCL", "tema": "Alertas"}, {"ticker": "X", "tema": "X"}],
+        }
+    }
+    [day] = asyncio.run(DailySummaries(repo, [], topics).report(days=1))["days"]
+    intra, largo = day["tabs"]
+    assert intra == {
+        "name": "Intradía",
+        "analysts": [{"id": 7, "name": "Ana", "n": 1}, {"id": 8, "name": "Bea", "n": 0}],
+        "acts": [0, 1],
+        "ops": [0],
+    }
+    assert largo == {"name": "Largo", "analysts": [], "acts": [], "ops": []}

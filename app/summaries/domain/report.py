@@ -6,7 +6,7 @@ from datetime import date
 from zoneinfo import ZoneInfo
 
 from summaries.domain.digest import CAPS, NOT_TICKERS, is_reply, local_hm
-from summaries.domain.entities import ChatMessage, Topics
+from summaries.domain.entities import ChatMessage, Person, Tab, Topics
 
 # Names the chat uses instead of the ticker. Tickers of 1-2 letters match only in capitals.
 ALIASES = {
@@ -49,7 +49,39 @@ def day_entry(day: date, summary: dict) -> dict:
     return {**_dates(day), "animo": summary.get("animo", ""), "titular": summary.get("titular", "")}
 
 
-def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[ChatMessage]], people: int) -> dict:
+def _tabs(summary: dict, topics: Topics, rows: dict[int, list[ChatMessage]], analysts: list[Person]) -> list[dict]:
+    """Per tab: its analysts with their messages of the day, and the indexes of the actions and operations that come
+    from its topics (by topic name or strategy, as the model copied them)."""
+    posts = Counter(r.user_id for msgs in rows.values() for r in msgs)
+
+    def tab(t: Tab) -> dict:
+        mine = [x for x in topics.items if x.id in t.topics]
+        names = {x.name.casefold() for x in mine}
+        strategies = {x.strategy.casefold() for x in mine if x.strategy}
+        people = [p for key in t.analysts for p in analysts if p.matches(key)]
+
+        def mine_act(a: dict) -> bool:
+            sources = {f.casefold() for f in a.get("fuentes", [])}
+            return a.get("estrategia", "").casefold() in strategies or bool(names & sources)
+
+        return {
+            "name": t.name,
+            "analysts": [{"id": p.id, "name": p.name, "n": posts[p.id]} for p in dict.fromkeys(people)],
+            "acts": [i for i, a in enumerate(summary.get("acciones") or []) if mine_act(a)],
+            "ops": [i for i, o in enumerate(summary["operaciones"]) if o.get("tema", "").casefold() in names],
+        }
+
+    return [tab(t) for t in topics.tabs]
+
+
+def day_report(
+    day: date,
+    summary: dict,
+    topics: Topics,
+    rows: dict[int, list[ChatMessage]],
+    people: int,
+    analysts: list[Person] = (),
+) -> dict:
     """Summary, counts, top tickers and every message of the day, in the shape the page's script reads."""
     stamped, feed, comments = [], [], []
     for t in topics.items:
@@ -81,4 +113,5 @@ def day_report(day: date, summary: dict, topics: Topics, rows: dict[int, list[Ch
         "ticks": ticks,
         "alias": {t: alias[t] for t in sorted(shown) if counts.get(t)},
         "msgs": msgs,
+        "tabs": _tabs(summary, topics, rows, list(analysts)),
     }

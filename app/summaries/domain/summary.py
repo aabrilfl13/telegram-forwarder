@@ -39,7 +39,11 @@ SUMMARY_SCHEMA = _obj(
         "items": _obj(
             estrategia={"type": "string", "description": "la estrategia del tema de origen, o 'general'"},
             ticker={"type": "string", "description": "ticker en mayúsculas, o '-' si es sobre el mercado"},
-            accion={"type": "string", "enum": ["comprar", "vender", "mantener", "vigilar", "evitar"]},
+            accion={
+                "type": "string",
+                "enum": ["comprar", "vender", "mantener", "vigilar", "riesgo", "evitar"],
+                "description": "riesgo: una posición abierta en peligro (cerca del stop, malas noticias)",
+            },
             niveles={"type": "string", "description": "entrada, stop y objetivo si se dan, si no ''"},
             motivo={"type": "string", "description": "por qué, en una frase"},
             fuentes={"type": "array", "items": _STR, "description": "nombres de los temas que lo apoyan"},

@@ -13,6 +13,7 @@ from shared.log import setup_logging
 
 from forwarding.application.services import ForwardService, run_archive_worker
 from forwarding.infrastructure.archive import SqlAlchemyArchive
+from forwarding.infrastructure.avatars import AvatarSaver
 from forwarding.infrastructure.config import SESSION_NAME, Settings
 from forwarding.infrastructure.redis_queue import RedisSaveQueue, connect_redis
 from forwarding.infrastructure.routes_file import JsoncRouteFile
@@ -54,8 +55,11 @@ async def main() -> None:
         dry_run_db=settings.dry_run_db,
     )
 
+    avatars = AvatarSaver(client)
+
     async def on_message(_: Client, message: Message) -> None:
         await service.handle(to_incoming(message))
+        await avatars.save(message.from_user)  # after forwarding, so a slow download never delays it
 
     client.add_handler(MessageHandler(on_message, filters.chat(settings.source_chat_id) & ~filters.service))
     try:

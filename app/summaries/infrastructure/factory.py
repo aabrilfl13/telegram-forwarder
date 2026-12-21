@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from summaries.application.ports import SummaryModel
 from summaries.application.services import DailySummaries
-from summaries.domain.entities import Topic, Topics
+from summaries.domain.entities import Tab, Topic, Topics
 from summaries.infrastructure.claude_code import ClaudeCode
 from summaries.infrastructure.nemotron import Nemotron
 from summaries.infrastructure.repository import SqlAlchemySummaryRepository
@@ -24,22 +24,28 @@ TOPICS_FILE = Path(os.getenv("SUMMARY_TOPICS_FILE", Path(__file__).parents[2] / 
 
 
 def topics_from_env(path: Path = TOPICS_FILE) -> Topics:
-    """The topics in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC` env vars.
-    The day starts at `SUMMARY_DAY_START_HOUR` (default 5) in `SUMMARY_TZ`."""
+    """The topics and report tabs in `data/summary_topics.jsonc`; without that file, the two `SUMMARY_*_TOPIC`
+    env vars and no tabs. The day starts at `SUMMARY_DAY_START_HOUR` (default 5) in `SUMMARY_TZ`."""
+    tabs: tuple[Tab, ...] = ()
     if path.exists():
+        conf = read_jsonc(path)
         items = tuple(
             Topic(int(e["topic"]), e.get("name", ""), e.get("kind", "chat"), e.get("strategy", ""))
-            for e in read_jsonc(path)["summary_topics"]
+            for e in conf["summary_topics"]
         )
         if not items:
             raise ValueError(f"{path} lists no topics")
+        tabs = tuple(
+            Tab(e["name"], tuple(int(t) for t in e.get("topics", ())), tuple(str(a) for a in e.get("analysts", ())))
+            for e in conf.get("tabs", ())
+        )
     else:
         items = (
             Topic(int(os.environ["SUMMARY_FEED_TOPIC"]), "Canal del analista", "posts"),
             Topic(int(os.environ["SUMMARY_COMMENTS_TOPIC"]), "Comentarios", "chat"),
         )
     day_start = time(int(os.getenv("SUMMARY_DAY_START_HOUR", "5")))  # 0 to 23, local time
-    return Topics(items, ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")), day_start)
+    return Topics(items, ZoneInfo(os.getenv("SUMMARY_TZ", "Europe/Madrid")), day_start, tabs)
 
 
 def models_from_env() -> list[SummaryModel]:

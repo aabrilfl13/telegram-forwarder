@@ -59,9 +59,10 @@ class DailySummaries:
             picked = sorted([*picked, pick.isoformat()], reverse=True)
         if not picked:
             return None
+        analysts = await self.repo.users(sorted({k for t in self.topics.tabs for k in t.analysts}))
         out = []
         for d in picked:
             day = date.fromisoformat(d)
             people = await self.repo.people(self.topics.chats, *utc_bounds(day, self.topics.tz, self.topics.day_start))
-            out.append(day_report(day, stored[d], self.topics, await self._day(day), people))
+            out.append(day_report(day, stored[d], self.topics, await self._day(day), people, analysts))
         return {"days": out, "all": [day_entry(date.fromisoformat(d), stored[d]) for d in every]}

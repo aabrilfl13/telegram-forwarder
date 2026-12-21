@@ -34,3 +34,19 @@ def test_stored_titles_win_over_configured_names(tmp_path: Path):
     f.write_text('{"summary_topics": [{"topic": 1, "name": "Old"}, {"topic": 2, "name": "Kept"}, {"topic": 3}]}')
     topics = topics_from_env(f).named({1: "Renamed"})
     assert [t.name for t in topics.items] == ["Renamed", "Kept", "Tema 3"]
+
+
+def test_reads_tabs(tmp_path: Path):
+    f = tmp_path / "t.jsonc"
+    f.write_text(
+        '{"summary_topics": [{"topic": 1}, {"topic": 2}],'
+        ' "tabs": [{"name": "Corto", "topics": [1, 2], "analysts": ["@ana", 42]}, {"name": "Largo"}]}'
+    )
+    tabs = topics_from_env(f).tabs
+    assert [(t.name, t.topics, t.analysts) for t in tabs] == [("Corto", (1, 2), ("@ana", "42")), ("Largo", (), ())]
+
+
+def test_no_tabs_without_the_key(tmp_path: Path):
+    f = tmp_path / "t.jsonc"
+    f.write_text('{"summary_topics": [{"topic": 1}]}')
+    assert topics_from_env(f).tabs == ()
