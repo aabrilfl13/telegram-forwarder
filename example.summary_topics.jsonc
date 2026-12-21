@@ -10,4 +10,12 @@
     { "topic": 20, "name": "Cartera a medio plazo", "kind": "posts", "strategy": "medio plazo" },
     { "topic": 30, "kind": "chat" },
   ],
+  // Optional: the report's tabs, one per horizon. Each shows the actions that come from its topics
+  // and the analysts to follow in it, with their profile photo once the listener has saved it.
+  // topics:   `topic` ids above; a topic may feed more than one tab
+  // analysts: Telegram username, user id or display name, as the messages show it
+  "tabs": [
+    { "name": "Intradía", "topics": [10, 30], "analysts": ["@analista_uno"] },
+    { "name": "Medio plazo", "topics": [20], "analysts": ["Analista Dos", "123456789"] },
+  ],
 }
