@@ -33,6 +33,22 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver   # http://localhost:8000
 ```
 
+### Google login
+
+The report is open until `SUPABASE_URL` is set. To ask for a Google login, through a [Supabase](https://supabase.com)
+project:
+
+1. Supabase, **Authentication > Sign In / Providers > Google**: copy the callback URL it shows,
+   `https://<project-ref>.supabase.co/auth/v1/callback`.
+2. [Google Cloud](https://console.cloud.google.com/auth/clients): create an OAuth client of type **Web application**
+   and paste that URL in **Authorized redirect URIs**.
+3. Back in Supabase, enable Google with the client ID and secret.
+4. Supabase, **Authentication > URL Configuration**: add `<SITE_URL>/login/callback` to **Redirect URLs**.
+5. Set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL` and `LOGIN_ALLOWED_EMAILS` (see `example.env`) and
+   restart `web`.
+
+Only the emails in `LOGIN_ALLOWED_EMAILS` get in. `/admin/` keeps its own username and password.
+
 ### Daily summary
 
 From `app/`:

@@ -11,7 +11,7 @@ app/
   forwarding/        mirror the source chat into the destination chat and archive every message
   summaries/         daily summaries of a feed topic and its comment topic, and the HTML report
   quotes/            stock prices in EUR or USD for the report's charts (`QuoteSource` port, Twelve Data adapter)
-  web/               Django: the report page and a read-only admin over the archive
+  web/               Django: the report page, its Google login (`login.py`) and a read-only admin over the archive
   <feature>/
     domain/          entities, rules and errors. Plain Python
     application/     use cases (services) and ports: the contracts the core owns (ABC)
