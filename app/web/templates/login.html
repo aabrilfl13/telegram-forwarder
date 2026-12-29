@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Entrar · Resumen diario</title>
+    <link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/static/icon.svg" type="image/svg+xml" sizes="any" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#fff, #0e0e0e);
+        --ink: light-dark(#111, #f2f2f2);
+        --red: light-dark(#e4002b, #ff4d5e);
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: start;
+        gap: 24px;
+        padding: 24px;
+        box-sizing: border-box;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.55 Archivo,
+          system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(32px, 5.5vw, 52px);
+        font-weight: 800;
+        line-height: 1.05;
+      }
+      p {
+        margin: 0;
+        color: var(--red);
+      }
+      a {
+        padding: 12px 20px;
+        background: var(--ink);
+        color: var(--bg);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 2px solid var(--red);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Resumen diario</h1>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    <a href="{% url 'login-google' %}?next={{ next|urlencode:'' }}">Entrar con Google</a>
+  </body>
+</html>

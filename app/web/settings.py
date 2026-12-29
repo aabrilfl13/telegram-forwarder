@@ -53,6 +53,19 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Google login through Supabase. Without SUPABASE_URL the report is open to anyone who reaches it.
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+SITE_URL = os.getenv("SITE_URL", "").rstrip("/")
+LOGIN_ALLOWED_EMAILS = {e.strip().lower() for e in os.getenv("LOGIN_ALLOWED_EMAILS", "").split(",") if e.strip()}
+if SUPABASE_URL:
+    if not (SUPABASE_PUBLISHABLE_KEY and SITE_URL and LOGIN_ALLOWED_EMAILS):
+        raise RuntimeError("SUPABASE_URL also needs SUPABASE_PUBLISHABLE_KEY, SITE_URL and LOGIN_ALLOWED_EMAILS")
+    MIDDLEWARE.append("django.contrib.auth.middleware.LoginRequiredMiddleware")
+    AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend", "web.login.GoogleBackend"]
+    LOGIN_URL = "login"
+
 ROOT_URLCONF = "web.urls"
 TEMPLATES = [
     {
